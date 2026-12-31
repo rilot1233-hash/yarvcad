@@ -1,0 +1,247 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import initOpenCascade from "opencascade.js";
+import "./style.css";
+
+const viewport = document.querySelector("#viewport");
+const statusLabel = document.querySelector("#kernel-status");
+const loadingScreen = document.querySelector("#loading-screen");
+const modelList = document.querySelector("#model-list");
+const modelCount = document.querySelector("#model-count");
+const propertiesContent = document.querySelector("#properties-content");
+const exportButton = document.querySelector("#export-button");
+const toast = document.querySelector("#toast");
+
+let oc = null;
+let selectedId = null;
+let nextId = 1;
+const models = [];
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#0b111b");
+const camera = new THREE.PerspectiveCamera(48, 1, 0.1, 2000);
+camera.position.set(9, 8, 11);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+viewport.prepend(renderer.domElement);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 1, 0);
+controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
+controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
+
+scene.add(new THREE.HemisphereLight(0xc7dcff, 0x17202d, 2.0));
+const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
+keyLight.position.set(7, 12, 8);
+keyLight.castShadow = true;
+scene.add(keyLight);
+const fillLight = new THREE.DirectionalLight(0x5c9cff, 1.1);
+fillLight.position.set(-8, 5, -5);
+scene.add(fillLight);
+
+const grid = new THREE.GridHelper(40, 80, 0x34445a, 0x202d3d);
+grid.position.y = -0.012;
+scene.add(grid);
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(200, 200),
+  new THREE.ShadowMaterial({ opacity: 0.18 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.02;
+ground.receiveShadow = true;
+scene.add(ground);
+
+function resize() {
+  const width = viewport.clientWidth;
+  const height = viewport.clientHeight;
+  camera.aspect = width / Math.max(height, 1);
+  camera.updateProjectionMatrix();
+  renderer.setSize(width, height);
+}
+new ResizeObserver(resize).observe(viewport);
+resize();
+
+function notify(message) {
+  toast.textContent = message;
+  toast.classList.add("visible");
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => toast.classList.remove("visible"), 2800);
+}
+
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  controls.update();
+  renderer.render(scene, camera);
+}
+renderLoop();
+
+function addShapeToKernel(type) {
+  if (!oc) throw new Error("The geometry kernel is not ready yet.");
+  if (type === "box") {
+    return new oc.BRepPrimAPI_MakeBox_2(4, 3, 4).Shape();
+  }
+  if (type === "sphere") {
+    return new oc.BRepPrimAPI_MakeSphere_5(new oc.gp_Pnt_3(0, 2, 0), 2).Shape();
+  }
+  throw new Error("That shape is not supported yet.");
+}
+
+function exportShapeAsGlb(shape) {
+  const doc = new oc.TDocStd_Document(new oc.TCollection_ExtendedString_1("YARVIS"));
+  const shapeTool = oc.XCAFDoc_DocumentTool.ShapeTool(doc.Main()).get();
+  shapeTool.SetShape(shapeTool.NewShape(), shape);
+  new oc.BRepMesh_IncrementalMesh_2(shape, 0.12, false, 0.12, false);
+  const writer = new oc.RWGltf_CafWriter(
+    new oc.TCollection_AsciiString_2("./yarvis-model.glb"),
+    true
+  );
+  writer.Perform_2(
+    new oc.Handle_TDocStd_Document_2(doc),
+    new oc.TColStd_IndexedDataMapOfStringString_1(),
+    new oc.Message_ProgressRange_1()
+  );
+  const bytes = oc.FS.readFile("./yarvis-model.glb", { encoding: "binary" });
+  return new Blob([bytes], { type: "model/gltf-binary" });
+}
+
+function refreshTree() {
+  modelCount.textContent = `${models.length} ITEM${models.length === 1 ? "" : "S"}`;
+  if (!models.length) {
+    modelList.innerHTML = '<div class="empty-tree">Your solids will appear here.</div>';
+    return;
+  }
+  modelList.innerHTML = "";
+  for (const item of models) {
+    const row = document.createElement("button");
+    row.className = `model-row ${item.id === selectedId ? "selected" : ""}`;
+    row.innerHTML = `<span class="tree-cube">◇</span><span>${item.name}</span><span class="tree-kind">SOLID</span>`;
+    row.addEventListener("click", () => selectModel(item.id));
+    modelList.append(row);
+  }
+}
+
+function selectModel(id) {
+  selectedId = id;
+  const item = models.find((model) => model.id === id);
+  if (!item) {
+    propertiesContent.innerHTML = '<div class="property-empty"><span>⌗</span><b>Nothing selected</b></div>';
+    document.querySelector("#selection-label").textContent = "No object selected";
+  } else {
+    propertiesContent.innerHTML = `<div class="property-section"><label>OBJECT NAME</label><div class="property-value">${item.name}</div></div><div class="property-section"><label>GEOMETRY TYPE</label><div class="property-value">${item.type}</div></div><div class="property-section"><label>KERNEL</label><div class="property-value">OpenCascade B-Rep solid</div></div><div class="property-note">This object is generated as solid geometry by the CAD kernel.</div><button id="delete-selected" class="danger-button">Delete solid</button></div>`;
+    propertiesContent.querySelector("#delete-selected").addEventListener("click", () => removeModel(id));
+    document.querySelector("#selection-label").textContent = `Selected: ${item.name}`;
+  }
+  refreshTree();
+}
+
+function removeModel(id) {
+  const index = models.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  scene.remove(models[index].object);
+  models.splice(index, 1);
+  selectModel(null);
+  notify("Solid removed from the scene.");
+}
+
+async function createSolid(type) {
+  try {
+    if (!oc) return notify("CAD kernel is still loading.");
+    const shape = addShapeToKernel(type);
+    const blob = exportShapeAsGlb(shape);
+    const url = URL.createObjectURL(blob);
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    URL.revokeObjectURL(url);
+    const object = gltf.scene;
+    object.traverse((node) => {
+      if (node.isMesh) {
+        node.material = new THREE.MeshStandardMaterial({
+          color: type === "box" ? 0x4d9dff : 0x7bc7c0,
+          metalness: 0.28,
+          roughness: 0.32
+        });
+        node.castShadow = true;
+        node.receiveShadow = true;
+      }
+    });
+    object.position.y += type === "box" ? 0 : 0;
+    scene.add(object);
+    const id = nextId++;
+    const name = `${type === "box" ? "Box" : "Sphere"} ${id}`;
+    models.push({ id, name, type: type.toUpperCase(), shape, object });
+    selectModel(id);
+    notify(`${name} created as a solid.`);
+  } catch (error) {
+    console.error(error);
+    notify("Could not create solid. Check the browser console for details.");
+    statusLabel.textContent = "Geometry operation failed";
+  }
+}
+
+for (const button of document.querySelectorAll("[data-shape]")) {
+  button.addEventListener("click", () => createSolid(button.dataset.shape));
+}
+
+document.querySelector("#reset-view").addEventListener("click", () => {
+  camera.position.set(9, 8, 11);
+  controls.target.set(0, 1, 0);
+  controls.update();
+});
+document.querySelector("#clear-scene").addEventListener("click", () => {
+  for (const item of [...models]) scene.remove(item.object);
+  models.length = 0;
+  selectModel(null);
+  notify("Scene cleared.");
+});
+document.querySelector("#home-button").addEventListener("click", () => {
+  if (document.referrer) history.back();
+  else notify("Return to Y.A.R.V.I.S. using your previous browser tab.");
+});
+
+exportButton.addEventListener("click", () => {
+  if (!models.length) return notify("Create a solid before exporting.");
+  try {
+    const blobs = models.map((item) => exportShapeAsGlb(item.shape));
+    if (blobs.length === 1) {
+      downloadBlob(blobs[0], "yarvis-model.glb");
+    } else {
+      notify("Export one solid at a time for now. Multi-solid export is coming next.");
+    }
+  } catch (error) {
+    console.error(error);
+    notify("Export failed. Check the browser console.");
+  }
+});
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+async function startKernel() {
+  try {
+    statusLabel.textContent = "Loading OpenCascade WebAssembly…";
+    oc = await initOpenCascade();
+    statusLabel.textContent = "OpenCascade ready";
+    document.querySelector(".status-dot").classList.add("ready");
+    document.querySelectorAll("[data-shape]").forEach((button) => (button.disabled = false));
+    exportButton.disabled = false;
+    loadingScreen.classList.add("hidden");
+    notify("CAD geometry kernel is ready.");
+  } catch (error) {
+    console.error("OpenCascade initialization failed:", error);
+    statusLabel.textContent = "Kernel failed to load";
+    loadingScreen.innerHTML = '<b>CAD kernel could not start</b><span>Check the deployment build and WebAssembly asset path.</span>';
+  }
+}
+startKernel();
