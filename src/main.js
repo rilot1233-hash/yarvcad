@@ -45,8 +45,84 @@ let draggingItem = null;
 let dragOffset = new THREE.Vector3();
 let dragStartY = 0;
 let dragStartClientY = 0;
+let pouring = false;
+let activePour = false;
+let lastPourPoint = null;
+const liquids = [];
+const liquidMaterials = {
+  water: { color: 0x35bfff, opacity: 0.76, roughness: 0.16, metalness: 0.12 },
+  lava: { color: 0xff5728, opacity: 0.9, roughness: 0.3, metalness: 0.02 },
+  oil: { color: 0x5c78a0, opacity: 0.84, roughness: 0.12, metalness: 0.3 }
+};
+function addLiquidAt(point) {
+  const kind = document.querySelector("#liquid-material").value;
+  const config = liquidMaterials[kind];
+  const geometry = new THREE.CircleGeometry(1, 64, 0, Math.PI * 2);
+  const positions = geometry.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i), y = positions.getY(i);
+    const radius = Math.hypot(x, y);
+    if (radius > 0.001) {
+      const angle = Math.atan2(y, x);
+      const wobble = 1 + 0.075 * Math.sin(angle * 5 + point.x * 2) + 0.045 * Math.cos(angle * 9 + point.z);
+      positions.setXY(i, x * wobble, y * wobble);
+    }
+  }
+  geometry.computeVertexNormals();
+  const material = new THREE.MeshPhysicalMaterial({
+    color: config.color, transparent: true, opacity: config.opacity,
+    roughness: config.roughness, metalness: config.metalness,
+    clearcoat: 0.85, clearcoatRoughness: 0.12, side: THREE.DoubleSide
+  });
+  const puddle = new THREE.Mesh(geometry, material);
+  puddle.rotation.x = -Math.PI / 2;
+  puddle.position.set(point.x, 0.035, point.z);
+  puddle.scale.setScalar(0.06);
+  puddle.userData = { kind, age: 0, frozen: false, target: 1.25 + Math.random() * 0.45 };
+  scene.add(puddle);
+  liquids.push(puddle);
+  document.querySelector("#freeze-button").disabled = false;
+  return puddle;
+}
+function setPouring(enabled) {
+  pouring = enabled;
+  const button = document.querySelector("#pour-button");
+  button.classList.toggle("active", enabled);
+  button.textContent = enabled ? "● Pouring mode ON" : "💧 Pour liquid";
+  viewport.style.cursor = enabled ? "crosshair" : "";
+  notify(enabled ? "Pour mode: click or drag on the workplane." : "Pour mode off.");
+}
+function freezeLiquids() {
+  let count = 0;
+  for (const puddle of liquids) {
+    if (puddle.userData.frozen) continue;
+    puddle.userData.frozen = true;
+    puddle.scale.setScalar(puddle.userData.target);
+    puddle.material.opacity = Math.min(1, puddle.material.opacity + 0.16);
+    puddle.material.roughness = 0.38;
+    count++;
+  }
+  if (count) notify(`Froze ${count} liquid shape${count === 1 ? "" : "s"}.`);
+  document.querySelector("#freeze-button").disabled = !liquids.some((item) => !item.userData.frozen);
+}
+document.querySelector("#pour-button").addEventListener("click", () => setPouring(!pouring));
+document.querySelector("#freeze-button").addEventListener("click", freezeLiquids);
 renderer.domElement.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
+  if (pouring) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    if (raycaster.ray.intersectPlane(floor, dragPoint)) {
+      addLiquidAt(dragPoint);
+      lastPourPoint = dragPoint.clone();
+      activePour = true;
+      controls.enabled = false;
+      renderer.domElement.setPointerCapture(event.pointerId);
+    }
+    return;
+  }
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
@@ -65,6 +141,17 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   renderer.domElement.setPointerCapture(event.pointerId);
 });
 renderer.domElement.addEventListener("pointermove", (event) => {
+  if (activePour) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(pointer, camera);
+    const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    if (raycaster.ray.intersectPlane(floor, dragPoint) && lastPourPoint && dragPoint.distanceTo(lastPourPoint) > 0.7) {
+      addLiquidAt(dragPoint);
+      lastPourPoint.copy(dragPoint);
+    }
+    return;
+  }
   if (!draggingItem) return;
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
@@ -82,6 +169,12 @@ renderer.domElement.addEventListener("pointermove", (event) => {
   }
 });
 function stopObjectDrag() {
+  if (activePour) {
+    activePour = false;
+    lastPourPoint = null;
+    controls.enabled = true;
+    return;
+  }
   if (!draggingItem) return;
   draggingItem = null;
   controls.enabled = true;
@@ -127,8 +220,18 @@ function notify(message) {
   notify.timer = setTimeout(() => toast.classList.remove("visible"), 2800);
 }
 
+const clock = new THREE.Clock();
 function renderLoop() {
   requestAnimationFrame(renderLoop);
+  const delta = Math.min(clock.getDelta(), 0.05);
+  for (const puddle of liquids) {
+    if (puddle.userData.frozen) continue;
+    puddle.userData.age += delta;
+    const progress = Math.min(1, puddle.userData.age / 3.2);
+    const eased = 1 - Math.pow(1 - progress, 2.4);
+    const target = puddle.userData.target;
+    puddle.scale.setScalar(0.06 + (target - 0.06) * eased);
+  }
   controls.update();
   renderer.render(scene, camera);
 }
