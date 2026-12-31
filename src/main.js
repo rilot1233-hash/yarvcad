@@ -43,6 +43,8 @@ const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const dragPoint = new THREE.Vector3();
 let draggingItem = null;
 let dragOffset = new THREE.Vector3();
+let dragStartY = 0;
+let dragStartClientY = 0;
 renderer.domElement.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   const rect = renderer.domElement.getBoundingClientRect();
@@ -56,6 +58,8 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
   if (!draggingItem) return;
   selectModel(draggingItem.id);
   dragPlane.constant = -draggingItem.object.position.y;
+  dragStartY = draggingItem.object.position.y;
+  dragStartClientY = event.clientY;
   if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) dragOffset.copy(dragPoint).sub(draggingItem.object.position);
   controls.enabled = false;
   renderer.domElement.setPointerCapture(event.pointerId);
@@ -65,13 +69,16 @@ renderer.domElement.addEventListener("pointermove", (event) => {
   const rect = renderer.domElement.getBoundingClientRect();
   pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
+  if (event.shiftKey) {
+    // Hold Shift while dragging to move the selected solid vertically.
+    draggingItem.object.position.y = Math.max(0, dragStartY + (dragStartClientY - event.clientY) * 0.035);
+  } else if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
     draggingItem.object.position.x = dragPoint.x - dragOffset.x;
     draggingItem.object.position.z = dragPoint.z - dragOffset.z;
-    const x = propertiesContent.querySelector('[data-transform="x"]');
-    const z = propertiesContent.querySelector('[data-transform="z"]');
-    if (x) x.value = draggingItem.object.position.x.toFixed(2);
-    if (z) z.value = draggingItem.object.position.z.toFixed(2);
+  }
+  for (const axis of ["x", "y", "z"]) {
+    const field = propertiesContent.querySelector(`[data-transform="${axis}"]`);
+    if (field) field.value = draggingItem.object.position[axis].toFixed(2);
   }
 });
 function stopObjectDrag() {
