@@ -118,20 +118,25 @@ function updateLiquidSurfaces() {
   for (const [kind, surface] of Object.entries(fluidSurfaces)) {
     surface.reset();
     let count = 0;
+    let totalAge = 0;
     for (const drop of liquidDrops) {
       if (drop.kind !== kind) continue;
+      totalAge += drop.age;
       const p = drop.mesh.position;
       const x = (p.x - liquidDomain.minX) / liquidDomain.width;
       const y = (p.y - liquidDomain.minY) / liquidDomain.height;
       const z = (p.z - liquidDomain.minZ) / liquidDomain.depth;
       if (x <= 0.015 || x >= 0.985 || y <= 0.015 || y >= 0.985 || z <= 0.015 || z >= 0.985) continue;
       // Metaballs fuse nearby particles into one smooth, continuous liquid skin.
-      const strength = Math.max(0.0012, Math.pow(drop.radius / 18, 2) * 150);
+      const strength = Math.max(0.0012, Math.pow(drop.radius / 18, 2) * 12);
       surface.addBall(x, y, z, strength, 12);
       count++;
     }
     surface.visible = count > 0;
-    if (count) surface.update();
+    if (count) {
+      if (kind === "lava") surface.material.emissiveIntensity = Math.max(0.12, 1.8 * (1 - Math.min(0.92, (totalAge / count) / 42)));
+      surface.update();
+    }
   }
 }
 function mergeNearbyDrops() {
@@ -560,8 +565,14 @@ document.querySelector("#reset-view").addEventListener("click", () => {
 document.querySelector("#clear-scene").addEventListener("click", () => {
   for (const item of [...models]) scene.remove(item.object);
   models.length = 0;
+  liquidDrops.length = 0;
+  for (const surface of Object.values(fluidSurfaces)) {
+    surface.reset();
+    surface.visible = false;
+  }
+  document.querySelector("#freeze-button").disabled = true;
   selectModel(null);
-  notify("Scene cleared.");
+  notify("Scene and liquids cleared.");
 });
 document.querySelector("#home-button").addEventListener("click", () => {
   if (document.referrer) history.back();
