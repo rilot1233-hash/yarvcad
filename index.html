@@ -22,6 +22,18 @@
             <button class="tool-card" data-shape="sphere" disabled><span class="shape-icon sphere-icon">◉</span><b>Sphere</b><small>Round solid</small></button>
           </div>
           <div class="panel-divider"></div>
+          <div class="panel-heading"><span>LIQUID LAB</span><span class="tiny-count">BETA</span></div>
+          <p class="panel-hint liquid-hint">Pour onto the workplane, then freeze the flowing shape.</p>
+          <label class="liquid-label" for="liquid-material">MATERIAL</label>
+          <select id="liquid-material" class="liquid-select">
+            <option value="water">Water</option>
+            <option value="lava">Lava</option>
+            <option value="oil">Oil</option>
+          </select>
+          <button id="pour-button" class="liquid-button">💧 Pour liquid</button>
+          <button id="freeze-button" class="liquid-button freeze-button" disabled>❄ Freeze liquid</button>
+          <div class="liquid-help">Pour mode: click or drag across the floor. Click Pour again to exit.</div>
+          <div class="panel-divider"></div>
           <div class="panel-heading"><span>MODEL TREE</span><span id="model-count" class="tiny-count">0 ITEMS</span></div>
           <div id="model-list" class="model-list"><div class="empty-tree">Your solids will appear here.</div></div>
           <div class="panel-footer"><span class="footer-dot"></span> OpenCascade geometry engine</div>
