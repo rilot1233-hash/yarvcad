@@ -93,7 +93,7 @@ function addShapeToKernel(type) {
 }
 
 function exportShapeAsGlb(shape) {
-  const doc = new oc.TDocStd_Document(new oc.TCollection_ExtendedString_1("YARVIS"));
+  const doc = new oc.TDocStd_Document(new oc.TCollection_ExtendedString_1());
   const shapeTool = oc.XCAFDoc_DocumentTool.ShapeTool(doc.Main()).get();
   shapeTool.SetShape(shapeTool.NewShape(), shape);
   new oc.BRepMesh_IncrementalMesh_2(shape, 0.12, false, 0.12, false);
