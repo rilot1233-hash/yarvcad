@@ -49,62 +49,117 @@ let pouring = false;
 let activePour = false;
 let lastPourPoint = null;
 const liquids = [];
+const liquidDrops = [];
+let pourAnchor = new THREE.Vector3();
+let pourSurfaceNormal = new THREE.Vector3(0, 1, 0);
+let pourAccumulator = 0;
 const liquidMaterials = {
-  water: { color: 0x35bfff, opacity: 0.76, roughness: 0.16, metalness: 0.12 },
-  lava: { color: 0xff5728, opacity: 0.9, roughness: 0.3, metalness: 0.02 },
-  oil: { color: 0x5c78a0, opacity: 0.84, roughness: 0.12, metalness: 0.3 }
+  water: { color: 0x65cfff, opacity: 0.78, roughness: 0.08, metalness: 0.05, radius: 0.075, spread: 1.0, viscosity: 0.12, glow: 0x000000, speed: 1.0 },
+  lava: { color: 0xff4a16, opacity: 1, roughness: 0.28, metalness: 0.02, radius: 0.13, spread: 0.28, viscosity: 0.92, glow: 0xff2600, speed: 0.24 },
+  oil: { color: 0x26364e, opacity: 0.94, roughness: 0.07, metalness: 0.38, radius: 0.095, spread: 0.48, viscosity: 0.72, glow: 0x000000, speed: 0.43 }
 };
-function addLiquidAt(point) {
-  const kind = document.querySelector("#liquid-material").value;
-  const config = liquidMaterials[kind];
-
-  // Build a genuinely thick, irregular puddle instead of a flat circle.
-  const shape = new THREE.Shape();
-  const seed = Math.random() * Math.PI * 2;
-  const lobes = 2 + Math.floor(Math.random() * 4);
-  const points = 72;
-  for (let i = 0; i <= points; i++) {
-    const angle = (i / points) * Math.PI * 2;
-    const wave = 1
-      + 0.15 * Math.sin(angle * lobes + seed)
-      + 0.075 * Math.cos(angle * (lobes + 3) - seed * 1.7)
-      + 0.035 * Math.sin(angle * 11 + seed * 2);
-    const x = Math.cos(angle) * wave * (0.78 + Math.random() * 0.22);
-    const y = Math.sin(angle) * wave * (0.78 + Math.random() * 0.22);
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
+const dropGeometry = new THREE.SphereGeometry(1, 12, 10);
+function liquidMaterial(kind) {
+  const cfg = liquidMaterials[kind];
+  return new THREE.MeshPhysicalMaterial({
+    color: cfg.color, transparent: cfg.opacity < 1, opacity: cfg.opacity,
+    roughness: cfg.roughness, metalness: cfg.metalness,
+    clearcoat: kind === "water" ? 1 : 0.75, clearcoatRoughness: 0.08,
+    emissive: cfg.glow, emissiveIntensity: kind === "lava" ? 1.35 : 0,
+    side: THREE.DoubleSide
+  });
+}
+function spawnLiquidDrop(kind, position, velocity = null) {
+  const cfg = liquidMaterials[kind];
+  const mesh = new THREE.Mesh(dropGeometry, liquidMaterial(kind));
+  const radius = cfg.radius * (0.75 + Math.random() * 0.55);
+  mesh.scale.set(radius, radius * (kind === "lava" ? 1.25 : 1), radius);
+  mesh.position.copy(position);
+  mesh.castShadow = true;
+  scene.add(mesh);
+  liquidDrops.push({
+    mesh, kind, radius, velocity: velocity ? velocity.clone() : new THREE.Vector3(
+      (Math.random() - 0.5) * cfg.spread * 1.8,
+      -0.3 - Math.random() * 0.45,
+      (Math.random() - 0.5) * cfg.spread * 1.8
+    ),
+    grounded: false, age: 0, normal: new THREE.Vector3(0, 1, 0),
+    seed: Math.random() * 100
+  });
+  if (liquidDrops.length > 520) {
+    const old = liquidDrops.shift();
+    scene.remove(old.mesh);
+    old.mesh.geometry.dispose();
+    old.mesh.material.dispose();
   }
-  shape.closePath();
-  const thickness = 0.22 + Math.random() * 0.16;
-  const geometry = new THREE.ExtrudeGeometry(shape, {
-    depth: thickness,
-    bevelEnabled: true,
-    bevelSegments: 3,
-    steps: 1,
-    bevelSize: 0.045,
-    bevelThickness: 0.045,
-    curveSegments: 12
-  });
-  geometry.computeVertexNormals();
-
-  const material = new THREE.MeshPhysicalMaterial({
-    color: config.color, transparent: true, opacity: config.opacity,
-    roughness: config.roughness, metalness: config.metalness,
-    clearcoat: 0.85, clearcoatRoughness: 0.12, side: THREE.DoubleSide
-  });
-  const puddle = new THREE.Mesh(geometry, material);
-  puddle.rotation.x = -Math.PI / 2;
-  puddle.position.set(point.x, 0.025, point.z);
-  puddle.scale.set(0.06, 1, 0.06);
-  puddle.userData = {
-    kind, age: 0, frozen: false,
-    targetX: 1.05 + Math.random() * 0.85,
-    targetZ: 0.85 + Math.random() * 1.05
-  };
-  scene.add(puddle);
-  liquids.push(puddle);
+}
+function addLiquidAt(point, normal = new THREE.Vector3(0, 1, 0)) {
+  const kind = document.querySelector("#liquid-material").value;
+  pourAnchor.copy(point);
+  pourSurfaceNormal.copy(normal);
+  for (let i = 0; i < 5; i++) {
+    const offset = new THREE.Vector3((Math.random() - 0.5) * 0.18, Math.random() * 0.14, (Math.random() - 0.5) * 0.18);
+    spawnLiquidDrop(kind, point.clone().add(offset).addScaledVector(normal, 0.06));
+  }
   document.querySelector("#freeze-button").disabled = false;
-  return puddle;
+}
+function updateLiquidSimulation(delta) {
+  const solids = models.map((item) => item.object);
+  const gravity = new THREE.Vector3(0, -9.8, 0);
+  const downRay = new THREE.Raycaster();
+  for (let i = liquidDrops.length - 1; i >= 0; i--) {
+    const drop = liquidDrops[i];
+    const cfg = liquidMaterials[drop.kind];
+    const pos = drop.mesh.position;
+    drop.age += delta;
+    if (drop.grounded) {
+      // Randomized lateral flow keeps the puddle edge wandering in all directions.
+      drop.velocity.x += (Math.random() - 0.5) * cfg.spread * delta * 2.2;
+      drop.velocity.z += (Math.random() - 0.5) * cfg.spread * delta * 2.2;
+      drop.velocity.x *= Math.max(0, 1 - cfg.viscosity * delta * 1.7);
+      drop.velocity.z *= Math.max(0, 1 - cfg.viscosity * delta * 1.7);
+      pos.x += drop.velocity.x * delta * cfg.speed;
+      pos.z += drop.velocity.z * delta * cfg.speed;
+      // Tiny irregular ripples make the surface feel alive while it spreads.
+      const pulse = 1 + Math.sin(drop.age * (drop.kind === "water" ? 3.4 : 0.8) + drop.seed) * 0.035;
+      drop.mesh.scale.set(drop.radius * pulse, drop.radius * 0.48 * pulse, drop.radius * pulse);
+      continue;
+    }
+    drop.velocity.addScaledVector(gravity, delta * (drop.kind === "lava" ? 0.55 : 1));
+    const step = drop.velocity.clone().multiplyScalar(delta);
+    const distance = step.length();
+    if (distance > 0.0001) {
+      downRay.set(pos.clone(), step.clone().normalize());
+      downRay.far = distance + drop.radius;
+      const hit = solids.length ? downRay.intersectObjects(solids, true)[0] : null;
+      if (hit) {
+        pos.copy(hit.point).addScaledVector(hit.face.normal, drop.radius * 0.9);
+        drop.normal.copy(hit.face.normal).normalize();
+        // Gravity projected onto the surface makes liquid run downhill and drip off edges.
+        const tangentGravity = gravity.clone().addScaledVector(drop.normal, -gravity.dot(drop.normal));
+        drop.velocity.addScaledVector(tangentGravity, delta * (1 - cfg.viscosity) * 2.6);
+        drop.velocity.add(new THREE.Vector3((Math.random() - 0.5) * 0.35, 0, (Math.random() - 0.5) * 0.35));
+        drop.velocity.multiplyScalar(0.72);
+      } else {
+        pos.add(step);
+      }
+    }
+    if (pos.y <= drop.radius) {
+      pos.y = drop.radius;
+      drop.grounded = true;
+      drop.velocity.y = 0;
+      drop.velocity.multiplyScalar(0.55);
+    }
+    // A slow lava flow cools visually and settles; water remains lively, oil stays viscous.
+    if (drop.kind === "lava" && drop.age > 14) {
+      drop.grounded = true;
+      drop.velocity.multiplyScalar(0.94);
+    }
+    if (drop.age > 90) {
+      scene.remove(drop.mesh);
+      liquidDrops.splice(i, 1);
+    }
+  }
 }
 function setPouring(enabled) {
   pouring = enabled;
@@ -115,17 +170,15 @@ function setPouring(enabled) {
   notify(enabled ? "Pour mode: click or drag on the workplane." : "Pour mode off.");
 }
 function freezeLiquids() {
-  let count = 0;
-  for (const puddle of liquids) {
-    if (puddle.userData.frozen) continue;
-    puddle.userData.frozen = true;
-    // Keep the exact current spread size when freezing; do not snap to a target.
-    puddle.material.opacity = Math.min(1, puddle.material.opacity + 0.16);
-    puddle.material.roughness = 0.38;
-    count++;
+  // Freeze every drop exactly where it is; stop all motion immediately.
+  const count = liquidDrops.length;
+  for (const drop of liquidDrops) {
+    drop.velocity.set(0, 0, 0);
+    drop.grounded = true;
+    drop.mesh.material.roughness = Math.max(drop.mesh.material.roughness, 0.32);
   }
-  if (count) notify(`Froze ${count} liquid shape${count === 1 ? "" : "s"}.`);
-  document.querySelector("#freeze-button").disabled = !liquids.some((item) => !item.userData.frozen);
+  if (count) notify(`Frozen ${count} liquid particles in place.`);
+  document.querySelector("#freeze-button").disabled = true;
 }
 document.querySelector("#pour-button").addEventListener("click", () => setPouring(!pouring));
 document.querySelector("#freeze-button").addEventListener("click", freezeLiquids);
@@ -136,8 +189,13 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    if (raycaster.ray.intersectPlane(floor, dragPoint)) {
+    const hits = raycaster.intersectObjects(models.map((item) => item.object), true);
+    if (hits.length) {
+      addLiquidAt(hits[0].point, hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld));
+    } else if (raycaster.ray.intersectPlane(floor, dragPoint)) {
       addLiquidAt(dragPoint);
+    }
+    if (hits.length || raycaster.ray.intersectPlane(floor, dragPoint)) {
       lastPourPoint = dragPoint.clone();
       activePour = true;
       controls.enabled = false;
@@ -168,9 +226,18 @@ renderer.domElement.addEventListener("pointermove", (event) => {
     pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    if (raycaster.ray.intersectPlane(floor, dragPoint) && lastPourPoint && dragPoint.distanceTo(lastPourPoint) > 0.7) {
-      addLiquidAt(dragPoint);
-      lastPourPoint.copy(dragPoint);
+    const hits = raycaster.intersectObjects(models.map((item) => item.object), true);
+    let pourPoint = null;
+    let pourNormal = new THREE.Vector3(0, 1, 0);
+    if (hits.length) {
+      pourPoint = hits[0].point.clone();
+      pourNormal = hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld);
+    } else if (raycaster.ray.intersectPlane(floor, dragPoint)) {
+      pourPoint = dragPoint.clone();
+    }
+    if (pourPoint && lastPourPoint && pourPoint.distanceTo(lastPourPoint) > 0.55) {
+      addLiquidAt(pourPoint, pourNormal);
+      lastPourPoint.copy(pourPoint);
     }
     return;
   }
@@ -246,15 +313,16 @@ const clock = new THREE.Clock();
 function renderLoop() {
   requestAnimationFrame(renderLoop);
   const delta = Math.min(clock.getDelta(), 0.05);
-  for (const puddle of liquids) {
-    if (puddle.userData.frozen) continue;
-    puddle.userData.age += delta;
-    const progress = Math.min(1, puddle.userData.age / 3.2);
-    const eased = 1 - Math.pow(1 - progress, 2.4);
-    const targetX = puddle.userData.targetX;
-    const targetZ = puddle.userData.targetZ;
-    puddle.scale.set(0.06 + (targetX - 0.06) * eased, 1, 0.06 + (targetZ - 0.06) * eased);
+  if (activePour) {
+    pourAccumulator += delta;
+    while (pourAccumulator > 0.055) {
+      const kind = document.querySelector("#liquid-material").value;
+      const jitter = new THREE.Vector3((Math.random() - 0.5) * 0.12, Math.random() * 0.08, (Math.random() - 0.5) * 0.12);
+      spawnLiquidDrop(kind, pourAnchor.clone().add(jitter).addScaledVector(pourSurfaceNormal, 0.07));
+      pourAccumulator -= 0.055;
+    }
   }
+  updateLiquidSimulation(delta);
   controls.update();
   renderer.render(scene, camera);
 }
