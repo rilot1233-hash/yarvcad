@@ -179,8 +179,17 @@ async function createSolid(type) {
     notify(`${name} created as a solid.`);
   } catch (error) {
     console.error(error);
-    notify("Could not create solid. Check the browser console for details.");
+    const message = error instanceof Error ? error.message : String(error);
+    notify("Could not create solid. See the on-screen error details.");
     statusLabel.textContent = "Geometry operation failed";
+    let diagnostic = document.querySelector("#cad-diagnostic");
+    if (!diagnostic) {
+      diagnostic = document.createElement("div");
+      diagnostic.id = "cad-diagnostic";
+      diagnostic.style.cssText = "position:absolute;left:16px;right:16px;bottom:46px;z-index:6;max-height:34%;overflow:auto;padding:12px 14px;border:1px solid #a84d5b;border-radius:7px;background:#24151dcc;color:#ffd9df;font:11px/1.5 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere";
+      viewport.append(diagnostic);
+    }
+    diagnostic.textContent = "CAD ERROR\\n" + message + (error && error.stack ? "\\n\\n" + error.stack : "");
   }
 }
 
