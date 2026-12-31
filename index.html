@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090d14" />
+    <title>Y.A.R.V.I.S. — CAD Studio</title>
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="YARVIS CAD home"><span class="brand-mark">Y</span><span>Y.A.R.V.I.S. <small>CAD STUDIO</small></span></a>
+        <div class="top-status"><span class="status-dot"></span><span id="kernel-status">Starting geometry kernel…</span></div>
+        <div class="top-actions"><button id="home-button" class="quiet-button">← Y.A.R.V.I.S.</button><button id="export-button" class="primary-button" disabled>Export GLB</button></div>
+      </header>
+      <main class="workspace">
+        <aside class="tool-panel">
+          <div class="panel-heading"><span>GEOMETRY</span><span class="tiny-count">SOLIDS</span></div>
+          <p class="panel-hint">Choose a primitive to create a true 3D solid.</p>
+          <div class="tool-grid">
+            <button class="tool-card" data-shape="box" disabled><span class="shape-icon cube-icon">◇</span><b>Box</b><small>Rectangular solid</small></button>
+            <button class="tool-card" data-shape="sphere" disabled><span class="shape-icon sphere-icon">◉</span><b>Sphere</b><small>Round solid</small></button>
+          </div>
+          <div class="panel-divider"></div>
+          <div class="panel-heading"><span>MODEL TREE</span><span id="model-count" class="tiny-count">0 ITEMS</span></div>
+          <div id="model-list" class="model-list"><div class="empty-tree">Your solids will appear here.</div></div>
+          <div class="panel-footer"><span class="footer-dot"></span> OpenCascade geometry engine</div>
+        </aside>
+        <section class="viewport-wrap">
+          <div class="viewport-toolbar"><div><span class="view-label">3D VIEWPORT</span><span class="view-subtitle">Perspective · millimeters</span></div><div class="view-tools"><button id="reset-view" class="icon-button" title="Reset camera">⌖</button><button id="clear-scene" class="icon-button" title="Clear model">⌫</button></div></div>
+          <div id="viewport" class="viewport"><div class="viewport-overlay"><span class="axis-x">X</span><span class="axis-y">Y</span><span class="axis-z">Z</span></div><div id="loading-screen" class="loading-screen"><div class="loader-ring"></div><b>Initializing CAD kernel</b><span>Loading OpenCascade WebAssembly…</span></div></div>
+          <div class="viewport-bottom"><span id="selection-label">No object selected</span><span>Right-drag: pan · Scroll: zoom · Left-drag: orbit</span></div>
+        </section>
+        <aside class="properties-panel"><div class="panel-heading"><span>PROPERTIES</span><span class="tiny-count">INSPECTOR</span></div><div id="properties-content" class="properties-content"><div class="property-empty"><span>⌗</span><b>Nothing selected</b><small>Create a solid to inspect its properties.</small></div></div><div class="kernel-card"><div class="kernel-card-title"><span class="status-dot"></span> GEOMETRY KERNEL</div><b>OpenCascade.js</b><small>Browser-based solid modeling via WebAssembly.</small></div></aside>
+      </main>
+      <div id="toast" class="toast" role="status"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
