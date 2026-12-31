@@ -57,18 +57,36 @@ const liquidMaterials = {
 function addLiquidAt(point) {
   const kind = document.querySelector("#liquid-material").value;
   const config = liquidMaterials[kind];
-  const geometry = new THREE.CircleGeometry(1, 64, 0, Math.PI * 2);
-  const positions = geometry.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i), y = positions.getY(i);
-    const radius = Math.hypot(x, y);
-    if (radius > 0.001) {
-      const angle = Math.atan2(y, x);
-      const wobble = 1 + 0.075 * Math.sin(angle * 5 + point.x * 2) + 0.045 * Math.cos(angle * 9 + point.z);
-      positions.setXY(i, x * wobble, y * wobble);
-    }
+
+  // Build a genuinely thick, irregular puddle instead of a flat circle.
+  const shape = new THREE.Shape();
+  const seed = Math.random() * Math.PI * 2;
+  const lobes = 2 + Math.floor(Math.random() * 4);
+  const points = 72;
+  for (let i = 0; i <= points; i++) {
+    const angle = (i / points) * Math.PI * 2;
+    const wave = 1
+      + 0.15 * Math.sin(angle * lobes + seed)
+      + 0.075 * Math.cos(angle * (lobes + 3) - seed * 1.7)
+      + 0.035 * Math.sin(angle * 11 + seed * 2);
+    const x = Math.cos(angle) * wave * (0.78 + Math.random() * 0.22);
+    const y = Math.sin(angle) * wave * (0.78 + Math.random() * 0.22);
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
   }
+  shape.closePath();
+  const thickness = 0.22 + Math.random() * 0.16;
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelSegments: 3,
+    steps: 1,
+    bevelSize: 0.045,
+    bevelThickness: 0.045,
+    curveSegments: 12
+  });
   geometry.computeVertexNormals();
+
   const material = new THREE.MeshPhysicalMaterial({
     color: config.color, transparent: true, opacity: config.opacity,
     roughness: config.roughness, metalness: config.metalness,
@@ -76,9 +94,13 @@ function addLiquidAt(point) {
   });
   const puddle = new THREE.Mesh(geometry, material);
   puddle.rotation.x = -Math.PI / 2;
-  puddle.position.set(point.x, 0.035, point.z);
-  puddle.scale.setScalar(0.06);
-  puddle.userData = { kind, age: 0, frozen: false, target: 1.25 + Math.random() * 0.45 };
+  puddle.position.set(point.x, 0.025, point.z);
+  puddle.scale.set(0.06, 1, 0.06);
+  puddle.userData = {
+    kind, age: 0, frozen: false,
+    targetX: 1.05 + Math.random() * 0.85,
+    targetZ: 0.85 + Math.random() * 1.05
+  };
   scene.add(puddle);
   liquids.push(puddle);
   document.querySelector("#freeze-button").disabled = false;
@@ -97,7 +119,7 @@ function freezeLiquids() {
   for (const puddle of liquids) {
     if (puddle.userData.frozen) continue;
     puddle.userData.frozen = true;
-    puddle.scale.setScalar(puddle.userData.target);
+    // Keep the exact current spread size when freezing; do not snap to a target.
     puddle.material.opacity = Math.min(1, puddle.material.opacity + 0.16);
     puddle.material.roughness = 0.38;
     count++;
@@ -229,8 +251,9 @@ function renderLoop() {
     puddle.userData.age += delta;
     const progress = Math.min(1, puddle.userData.age / 3.2);
     const eased = 1 - Math.pow(1 - progress, 2.4);
-    const target = puddle.userData.target;
-    puddle.scale.setScalar(0.06 + (target - 0.06) * eased);
+    const targetX = puddle.userData.targetX;
+    const targetZ = puddle.userData.targetZ;
+    puddle.scale.set(0.06 + (targetX - 0.06) * eased, 1, 0.06 + (targetZ - 0.06) * eased);
   }
   controls.update();
   renderer.render(scene, camera);
