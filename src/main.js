@@ -112,6 +112,7 @@ function updateLiquidSimulation(delta) {
     const cfg = liquidMaterials[drop.kind];
     const pos = drop.mesh.position;
     drop.age += delta;
+    if (drop.frozen) continue;
     if (drop.grounded) {
       // Randomized lateral flow keeps the puddle edge wandering in all directions.
       drop.velocity.x += (Math.random() - 0.5) * cfg.spread * delta * 2.2;
@@ -174,7 +175,7 @@ function freezeLiquids() {
   const count = liquidDrops.length;
   for (const drop of liquidDrops) {
     drop.velocity.set(0, 0, 0);
-    drop.grounded = true;
+    drop.frozen = true;
     drop.mesh.material.roughness = Math.max(drop.mesh.material.roughness, 0.32);
   }
   if (count) notify(`Frozen ${count} liquid particles in place.`);
@@ -196,7 +197,8 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
       addLiquidAt(dragPoint);
     }
     if (hits.length || raycaster.ray.intersectPlane(floor, dragPoint)) {
-      lastPourPoint = dragPoint.clone();
+      if (hits.length) lastPourPoint = hits[0].point.clone();
+      else lastPourPoint = dragPoint.clone();
       activePour = true;
       controls.enabled = false;
       renderer.domElement.setPointerCapture(event.pointerId);
