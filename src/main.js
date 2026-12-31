@@ -36,6 +36,52 @@ controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
 controls.mouseButtons.MIDDLE = THREE.MOUSE.DOLLY;
 controls.mouseButtons.RIGHT = THREE.MOUSE.PAN;
 
+// Select and drag solids directly on the workplane.
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+const dragPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const dragPoint = new THREE.Vector3();
+let draggingItem = null;
+let dragOffset = new THREE.Vector3();
+renderer.domElement.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(models.map((item) => item.object), true);
+  if (!hits.length) return;
+  let root = hits[0].object;
+  while (root.parent && !models.some((item) => item.object === root)) root = root.parent;
+  draggingItem = models.find((item) => item.object === root) || null;
+  if (!draggingItem) return;
+  selectModel(draggingItem.id);
+  dragPlane.constant = -draggingItem.object.position.y;
+  if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) dragOffset.copy(dragPoint).sub(draggingItem.object.position);
+  controls.enabled = false;
+  renderer.domElement.setPointerCapture(event.pointerId);
+});
+renderer.domElement.addEventListener("pointermove", (event) => {
+  if (!draggingItem) return;
+  const rect = renderer.domElement.getBoundingClientRect();
+  pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
+    draggingItem.object.position.x = dragPoint.x - dragOffset.x;
+    draggingItem.object.position.z = dragPoint.z - dragOffset.z;
+    const x = propertiesContent.querySelector('[data-transform="x"]');
+    const z = propertiesContent.querySelector('[data-transform="z"]');
+    if (x) x.value = draggingItem.object.position.x.toFixed(2);
+    if (z) z.value = draggingItem.object.position.z.toFixed(2);
+  }
+});
+function stopObjectDrag() {
+  if (!draggingItem) return;
+  draggingItem = null;
+  controls.enabled = true;
+}
+renderer.domElement.addEventListener("pointerup", stopObjectDrag);
+renderer.domElement.addEventListener("pointercancel", stopObjectDrag);
+
 scene.add(new THREE.HemisphereLight(0xc7dcff, 0x17202d, 2.0));
 const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
 keyLight.position.set(7, 12, 8);
@@ -133,8 +179,21 @@ function selectModel(id) {
     propertiesContent.innerHTML = '<div class="property-empty"><span>⌗</span><b>Nothing selected</b></div>';
     document.querySelector("#selection-label").textContent = "No object selected";
   } else {
-    propertiesContent.innerHTML = `<div class="property-section"><label>OBJECT NAME</label><div class="property-value">${item.name}</div></div><div class="property-section"><label>GEOMETRY TYPE</label><div class="property-value">${item.type}</div></div><div class="property-section"><label>KERNEL</label><div class="property-value">OpenCascade B-Rep solid</div></div><div class="property-note">This object is generated as solid geometry by the CAD kernel.</div><button id="delete-selected" class="danger-button">Delete solid</button></div>`;
+    propertiesContent.innerHTML = `<div class="property-section"><label>OBJECT NAME</label><div class="property-value">${item.name}</div></div><div class="property-section"><label>GEOMETRY TYPE</label><div class="property-value">${item.type}</div></div><div class="property-section"><label>POSITION (MM)</label><div class="transform-grid"><label>X<input data-transform="x" type="number" step="0.5" value="${item.object.position.x.toFixed(2)}"></label><label>Y<input data-transform="y" type="number" step="0.5" value="${item.object.position.y.toFixed(2)}"></label><label>Z<input data-transform="z" type="number" step="0.5" value="${item.object.position.z.toFixed(2)}"></label></div></div><div class="property-section"><label>UNIFORM SIZE</label><input class="size-input" data-transform="scale" type="number" min="0.1" step="0.1" value="${item.object.scale.x.toFixed(2)}"></div><div class="property-note">Drag the solid on the workplane to move it. Change X, Y, Z or size for precise placement.</div><div class="property-value">OpenCascade B-Rep solid</div><button id="delete-selected" class="danger-button">Delete solid</button>`;
     propertiesContent.querySelector("#delete-selected").addEventListener("click", () => removeModel(id));
+    propertiesContent.querySelectorAll("[data-transform]").forEach((input) => {
+      input.addEventListener("change", () => {
+        const key = input.dataset.transform;
+        const value = Number(input.value);
+        if (!Number.isFinite(value)) return;
+        if (key === "scale") {
+          const safe = Math.max(0.1, value);
+          item.object.scale.setScalar(safe);
+        } else {
+          item.object.position[key] = value;
+        }
+      });
+    });
     document.querySelector("#selection-label").textContent = `Selected: ${item.name}`;
   }
   refreshTree();
