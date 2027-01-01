@@ -97,12 +97,33 @@ for (const kind of Object.keys(liquidMaterials)) {
   fluidSurfaces[kind] = surface;
 }
 let liquidSurfaceTimer = 0;
-function spawnLiquidDrop(kind, position, velocity = null) {
+const MAX_LIQUID_DROPS = 2400;
+function getPourSize() {
+  return Number(document.querySelector("#liquid-size").value);
+}
+function getPourRadiusScale() {
+  return 0.55 + getPourSize() * 0.15;
+}
+function spawnPourBurst(kind, point, normal = new THREE.Vector3(0, 1, 0)) {
+  const size = getPourSize();
+  const count = 2 + Math.floor(size * 0.8);
+  const radiusScale = getPourRadiusScale();
+  for (let i = 0; i < count; i++) {
+    const spread = 0.08 + size * 0.025;
+    const offset = new THREE.Vector3(
+      (Math.random() - 0.5) * spread,
+      Math.random() * spread * 0.65,
+      (Math.random() - 0.5) * spread
+    );
+    spawnLiquidDrop(kind, point.clone().add(offset).addScaledVector(normal, 0.08), null, radiusScale);
+  }
+}
+function spawnLiquidDrop(kind, position, velocity = null, radiusScale = 1) {
   const cfg = liquidMaterials[kind];
   const particle = new THREE.Object3D();
   particle.position.copy(position);
   liquidDrops.push({
-    mesh: particle, kind, radius: cfg.radius * (0.72 + Math.random() * 0.62),
+    mesh: particle, kind, radius: cfg.radius * radiusScale * (0.72 + Math.random() * 0.62),
     velocity: velocity ? velocity.clone() : new THREE.Vector3(
       (Math.random() - 0.5) * cfg.spread * 1.8,
       -0.25 - Math.random() * 0.6,
@@ -111,7 +132,8 @@ function spawnLiquidDrop(kind, position, velocity = null) {
     grounded: false, age: 0, normal: new THREE.Vector3(0, 1, 0),
     seed: Math.random() * 100, frozen: false, lastSplash: 0
   });
-  if (liquidDrops.length > 720) {
+  // Keep a larger working pool while bounding simulation cost on Chromebooks.
+  while (liquidDrops.length > MAX_LIQUID_DROPS) {
     const old = liquidDrops.shift();
     if (old) old.frozen = true;
   }
@@ -120,10 +142,7 @@ function addLiquidAt(point, normal = new THREE.Vector3(0, 1, 0)) {
   const kind = document.querySelector("#liquid-material").value;
   pourAnchor.copy(point);
   pourSurfaceNormal.copy(normal);
-  for (let i = 0; i < 7; i++) {
-    const offset = new THREE.Vector3((Math.random() - 0.5) * 0.22, Math.random() * 0.18, (Math.random() - 0.5) * 0.22);
-    spawnLiquidDrop(kind, point.clone().add(offset).addScaledVector(normal, 0.08));
-  }
+  spawnPourBurst(kind, point, normal);
   document.querySelector("#freeze-button").disabled = false;
 }
 function updateLiquidSurfaces() {
@@ -394,6 +413,11 @@ document.querySelector("#freeze-crystals-button").addEventListener("click", () =
   document.querySelector("#freeze-crystals-button").disabled = true;
   notify(count ? `Locked ${count} crystal formations exactly where they are.` : "No growing crystals to freeze.");
 });
+const liquidSizeControl = document.querySelector("#liquid-size");
+const liquidSizeValue = document.querySelector("#liquid-size-value");
+liquidSizeControl.addEventListener("input", () => {
+  liquidSizeValue.textContent = `${getPourSize()} / 10`;
+});
 document.querySelector("#pour-button").addEventListener("click", () => setPouring(!pouring));
 document.querySelector("#freeze-button").addEventListener("click", freezeLiquids);
 renderer.domElement.addEventListener("pointerdown", (event) => {
@@ -533,7 +557,7 @@ function renderLoop() {
     while (pourAccumulator > 0.055) {
       const kind = document.querySelector("#liquid-material").value;
       const jitter = new THREE.Vector3((Math.random() - 0.5) * 0.12, Math.random() * 0.08, (Math.random() - 0.5) * 0.12);
-      spawnLiquidDrop(kind, pourAnchor.clone().add(jitter).addScaledVector(pourSurfaceNormal, 0.07));
+      spawnPourBurst(kind, pourAnchor.clone().add(jitter), pourSurfaceNormal);
       pourAccumulator -= 0.055;
     }
   }
