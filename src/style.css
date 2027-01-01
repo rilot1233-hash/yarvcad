@@ -67,3 +67,43 @@
 .symmetry-row label{display:flex;align-items:center;gap:5px;color:#b4c4d7;font-size:10px}
 .symmetry-row input{accent-color:#55a9f2}
 .sculpt-note{margin-top:18px;padding:10px;border:1px solid #26384b;border-radius:5px;background:#101a27;color:#7890aa;font-size:9px;line-height:1.6}
+
+
+/* Circuits workspace */
+.mode-button{border:1px solid #2b394b;border-radius:6px;padding:8px 12px;background:#111c29;color:#9fb2c8;font-size:10px;font-weight:750}
+.mode-button.active{background:#173451;border-color:#3989cf;color:#e4f3ff}
+.circuits-workspace{height:calc(100vh - 64px);min-height:560px;display:grid;grid-template-columns:220px minmax(420px,1fr) 220px;background:#0b111a}
+.circuits-workspace[hidden]{display:none!important}
+.circuit-sidebar,.circuit-inspector{min-height:0;padding:18px 14px;background:#0d141e;display:flex;flex-direction:column}
+.circuit-sidebar{border-right:1px solid #1c2735}
+.circuit-inspector{border-left:1px solid #1c2735}
+.circuit-palette{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:12px}
+.circuit-part{min-height:82px;padding:8px 5px;border:1px solid #26384d;border-radius:6px;background:#111c29;color:#b9cce1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.circuit-part:hover{border-color:#4b9ce8;background:#162b40}
+.circuit-part b{font-size:9px}
+.part-symbol{font-size:19px;color:#8dc8ff;font-weight:800}
+.resistor-symbol{color:#d9b77b}.led-symbol{color:#ef6d78}.battery-symbol{color:#e6a34a}
+.circuit-tip{margin-top:auto;padding:11px;border:1px solid #26384b;border-radius:6px;background:#101a27;color:#7890aa;font-size:9px;line-height:1.6}
+.circuit-main{min-width:0;display:flex;flex-direction:column}
+.circuit-toolbar{height:53px;padding:0 13px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #1c2735;background:#0e1621}
+.circuit-actions{display:flex;gap:6px;align-items:center}
+.circuit-actions button{white-space:nowrap}
+.circuit-actions .active{border-color:#4b9ce8;background:#18324b;color:#dff0ff}
+.circuit-board-wrap{flex:1;min-height:0;overflow:auto;padding:18px;background:#080e16}
+.circuit-board{position:relative;width:1100px;height:720px;overflow:hidden;border:1px solid #2a3b4d;border-radius:9px;background-color:#111d29;background-image:radial-gradient(#34485c 1px,transparent 1px);background-size:20px 20px;box-shadow:0 12px 40px #0005}
+.circuit-empty{position:absolute;inset:0;display:grid;place-items:center;color:#6d8299;font-size:12px;pointer-events:none}
+.circuit-wire-layer{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:visible}
+.circuit-part-instance{position:absolute;z-index:2;width:150px;height:120px;border:1px solid #354b61;border-radius:8px;background:linear-gradient(145deg,#1a2a3a,#101a26);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;box-shadow:0 7px 18px #0005;cursor:pointer}
+.circuit-part-instance.selected{border-color:#55aaff;box-shadow:0 0 0 2px #368cdb44,0 7px 18px #0005}
+.circuit-part-instance.lit .circuit-part-symbol{color:#fff3a0;text-shadow:0 0 17px #ffdb45}
+.circuit-part-instance>b{font-size:10px;color:#b9cce1}
+.circuit-part-symbol{font-size:29px;font-weight:800;color:#9acbfa}
+.circuit-part-symbol.battery{color:#e6a34a}.circuit-part-symbol.resistor{color:#d9b77b}.circuit-part-symbol.led{color:#ef6d78}.circuit-part-symbol.switch{color:#7fb6ef}
+.circuit-pin{position:absolute;z-index:4;left:-9px;width:18px;height:18px;padding:0;border:1px solid #8ab6da;border-radius:50%;background:#203b52;color:#e5f4ff;font-size:7px;display:grid;place-items:center}
+.circuit-pin[data-pin="2"],.circuit-pin[data-pin="K"],.circuit-pin[data-pin="−"],.circuit-pin[data-pin="W"]{left:auto;right:-9px}
+.circuit-pin.wire-start{background:#e9b34f;border-color:#fff;color:#18202b;box-shadow:0 0 12px #e9b34f}
+.circuit-statusbar{height:32px;padding:0 13px;border-top:1px solid #1c2735;background:#0e1621;display:flex;align-items:center;justify-content:space-between;color:#8296ad;font-size:9px}
+.circuit-inspector-title{display:block;margin-top:17px;color:#d6e7fa;font-size:12px}
+.circuit-inspector-description{font-size:10px;line-height:1.6;color:#8095ad}
+.circuit-inspector-content .danger-button{width:100%}
+@media(max-width:1050px){.circuits-workspace{grid-template-columns:185px minmax(360px,1fr)}.circuit-inspector{display:none}}
