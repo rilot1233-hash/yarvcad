@@ -69,3 +69,5 @@
 .sculpt-note{margin-top:18px;padding:10px;border:1px solid #26384b;border-radius:5px;background:#101a27;color:#7890aa;font-size:9px;line-height:1.6}
 
 
+
+.view-tools{align-items:center}.snap-toggle{display:flex;align-items:center;gap:4px;color:#91a8c1;font-size:9px;white-space:nowrap}.snap-toggle input{accent-color:#55a9f2}.snap-size{height:27px;max-width:62px;border:1px solid #2b394b;border-radius:5px;background:#121d2a;color:#aebed1;font-size:9px;padding:0 4px}.icon-button:disabled{opacity:.35;cursor:not-allowed}
