@@ -21,12 +21,8 @@ const appRoot = document.querySelector("#app");
 
 // Bind the load chooser before initializing the 3D engine so startup choices
 // remain responsive even if a graphics subsystem fails during initialization.
-document.addEventListener("click", (event) => {
-  const choice = event.target.closest("[data-load]");
-  if (choice) {
-    event.preventDefault();
-    applyLoadMode(choice.dataset.load);
-  }
+window.addEventListener("yarvis-load-mode", (event) => {
+  if (event.detail) applyLoadMode(event.detail);
 });
 const earlyLoadButton = document.querySelector("#load-button");
 if (earlyLoadButton) earlyLoadButton.addEventListener("click", () => loadScreen.classList.remove("hidden"));
