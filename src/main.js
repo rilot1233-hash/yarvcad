@@ -31,7 +31,7 @@ document.querySelectorAll("[data-sculpt-tool]").forEach((button) => {
   button.addEventListener("click", () => {
     sculptState.tool = button.dataset.sculptTool;
     document.querySelectorAll("[data-sculpt-tool]").forEach((item) => item.classList.toggle("active", item === button));
-    document.querySelector("#sculpt-status").textContent = `${sculptState.tool[0].toUpperCase() + sculptState.tool.slice(1)} brush selected · deformation engine is the next step.`;
+    document.querySelector("#sculpt-status").textContent = `${sculptState.tool[0].toUpperCase() + sculptState.tool.slice(1)} brush selected · Ctrl+Shift+Z undo, Ctrl+Shift+Y redo.`;
   });
 });
 document.querySelector("#brush-size").addEventListener("input", (event) => {
@@ -66,6 +66,8 @@ let selectedId = null;
 const selectedIds = new Set();
 let sculptingItem = null;
 let sculptPointerId = null;
+let sculptStrokeBefore = null;
+const sculptUndoStack = [], sculptRedoStack = [];
 let nextId = 1;
 const models = [];
 const undoStack = [], redoStack = [];
@@ -74,7 +76,7 @@ function cloneHistoryObject(source) { const copy=source.clone(true); copy.traver
 function historyCopy() { return models.map(item => ({id:item.id,name:item.name,type:item.type,locked:!!item.locked,object:cloneHistoryObject(item.object)})); }
 function saveHistory() { if(restoringHistory)return; undoStack.push(historyCopy()); if(undoStack.length>40)undoStack.shift(); redoStack.length=0; updateHistoryButtons(); }
 function updateHistoryButtons() { document.querySelector("#undo-button").disabled=!undoStack.length; document.querySelector("#redo-button").disabled=!redoStack.length; }
-function restoreHistory(state) { restoringHistory=true; models.forEach(item=>scene.remove(item.object)); models.length=0; state.forEach(saved=>{const item={...saved,object:cloneHistoryObject(saved.object)};scene.add(item.object);models.push(item);}); selectedIds.clear();selectedId=null;restoringHistory=false;refreshSelectionUI();updateHistoryButtons(); }
+function restoreHistory(state) { restoringHistory=true; sculptUndoStack.length=0; sculptRedoStack.length=0; sculptStrokeBefore=null; models.forEach(item=>scene.remove(item.object)); models.length=0; state.forEach(saved=>{const item={...saved,object:cloneHistoryObject(saved.object)};scene.add(item.object);models.push(item);}); selectedIds.clear();selectedId=null;restoringHistory=false;refreshSelectionUI();updateHistoryButtons(); }
 function undo() { if(!undoStack.length)return;redoStack.push(historyCopy());restoreHistory(undoStack.pop());notify("Undo."); }
 function redo() { if(!redoStack.length)return;undoStack.push(historyCopy());restoreHistory(redoStack.pop());notify("Redo."); }
 function snapValue(v) { return snapEnabled?Math.round(v/snapStep)*snapStep:v; }
@@ -499,6 +501,35 @@ function ensureSelectionBox() {
   return selectionBox;
 }
 
+function finishSculptStroke() {
+  if (sculptStrokeBefore && sculptingItem?.mesh) {
+    sculptUndoStack.push({ mesh: sculptingItem.mesh, geometry: sculptStrokeBefore });
+    if (sculptUndoStack.length > 40) sculptUndoStack.shift();
+    sculptRedoStack.length = 0;
+  }
+  sculptStrokeBefore = null;
+}
+function restoreSculptGeometry(entry) {
+  if (!entry?.mesh || !entry.geometry) return;
+  entry.mesh.geometry = entry.geometry.clone();
+  entry.mesh.geometry.computeVertexNormals();
+  entry.mesh.geometry.computeBoundingSphere();
+}
+function undoDeformation() {
+  const entry = sculptUndoStack.pop();
+  if (!entry) { notify("No sculpt deformation to undo."); return; }
+  sculptRedoStack.push({ mesh: entry.mesh, geometry: entry.mesh.geometry.clone() });
+  restoreSculptGeometry(entry);
+  notify("Sculpt deformation undone.");
+}
+function redoDeformation() {
+  const entry = sculptRedoStack.pop();
+  if (!entry) { notify("No sculpt deformation to redo."); return; }
+  sculptUndoStack.push({ mesh: entry.mesh, geometry: entry.mesh.geometry.clone() });
+  restoreSculptGeometry(entry);
+  notify("Sculpt deformation restored.");
+}
+
 function sculptAtPointer(event) {
   if (!sculptingItem) return;
   const p = canvasPoint(event);
@@ -577,7 +608,7 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     selectedId = hitItem.id;
     refreshSelectionUI();
     if (!document.querySelector("#sculpt-pane").hidden && hits[0].object.isMesh && hits[0].object.geometry?.attributes?.position) {
-      saveHistory();
+      sculptStrokeBefore = hits[0].object.geometry.clone();
       sculptingItem = { ...hitItem, mesh: hits[0].object };
       controls.enabled = false;
       renderer.domElement.setPointerCapture(event.pointerId);
@@ -630,7 +661,7 @@ renderer.domElement.addEventListener("pointermove", (event) => {
 });
 function finishPointerAction() {
   if (activePour) { activePour=false; lastPourPoint=null; controls.enabled=true; return; }
-  if (sculptingItem) { sculptingItem=null; sculptPointerId=null; controls.enabled=true; return; }
+  if (sculptingItem) { finishSculptStroke(); sculptingItem=null; sculptPointerId=null; controls.enabled=true; return; }
   if (draggingItem) { draggingItem=null; controls.enabled=true; }
 }
 renderer.domElement.addEventListener("pointerup", finishPointerAction);
@@ -982,7 +1013,9 @@ function createLibraryShape(name) {
 document.addEventListener("keydown", (event) => {
   const tag = event.target?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || event.target?.isContentEditable) return;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); undo();
+  if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); undoDeformation();
+  } else if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "y") { event.preventDefault(); redoDeformation();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); undo();
   } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redo();
   } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
     event.preventDefault(); selectedIds.clear(); for (const item of models) selectedIds.add(item.id);
