@@ -11,16 +11,19 @@
       <header class="topbar">
         <a class="brand" href="#" aria-label="YARVIS CAD home"><span class="brand-mark">Y</span><span>Y.A.R.V.I.S. <small>CAD STUDIO</small></span></a>
         <div class="top-status"><span class="status-dot"></span><span id="kernel-status">Starting geometry kernel…</span></div>
-        <div class="top-actions"><button id="home-button" class="quiet-button">← Y.A.R.V.I.S.</button><button id="export-button" class="primary-button" disabled>Export GLB</button></div>
+        <div class="top-actions"><button id="home-button" class="quiet-button">← Y.A.R.V.I.S.</button><button id="load-button" class="quiet-button">Load ▾</button><button id="export-button" class="primary-button" disabled>Export GLB</button></div>
       </header>
       <main class="workspace">
         <aside class="tool-panel">
-          <div class="panel-heading"><span>GEOMETRY</span><span class="tiny-count">SOLIDS</span></div>
-          <p class="panel-hint">Choose a primitive to create a true 3D solid.</p>
-          <div class="tool-grid">
-            <button class="tool-card" data-shape="box" disabled><span class="shape-icon cube-icon">◇</span><b>Box</b><small>Rectangular solid</small></button>
-            <button class="tool-card" data-shape="sphere" disabled><span class="shape-icon sphere-icon">◉</span><b>Sphere</b><small>Round solid</small></button>
+          <div id="geometry-tools">
+            <div class="panel-heading"><span>GEOMETRY</span><span class="tiny-count">SOLIDS</span></div>
+            <p class="panel-hint">Choose a primitive to create a true 3D solid.</p>
+            <div class="tool-grid">
+              <button class="tool-card" data-shape="box" disabled><span class="shape-icon cube-icon">◇</span><b>Box</b><small>Rectangular solid</small></button>
+              <button class="tool-card" data-shape="sphere" disabled><span class="shape-icon sphere-icon">◉</span><b>Sphere</b><small>Round solid</small></button>
+            </div>
           </div>
+          <div id="liquid-tools">
           <div class="panel-divider"></div>
           <div class="panel-heading"><span>LIQUID LAB</span><span class="tiny-count">BETA</span></div>
           <p class="panel-hint liquid-hint">Pour onto the workplane, then freeze the flowing shape.</p>
@@ -44,9 +47,12 @@
           <button id="freeze-button" class="liquid-button freeze-button" disabled>❄ Freeze liquid</button>
           <button id="freeze-crystals-button" class="liquid-button crystal-freeze-button" disabled>✧ Freeze crystals</button>
           <div class="liquid-help">Pour mode: click or drag across the floor. Click Pour again to exit.</div>
+          </div>
+          <div id="shape-tools">
           <label class="liquid-label crystal-label" for="shape-search">90-SHAPE LIBRARY</label>
           <input id="shape-search" class="liquid-select shape-search" type="search" placeholder="Search shapes…" />
           <div id="shape-library" class="shape-library"></div>
+          </div>
           <div class="panel-divider"></div>
           <div class="panel-heading"><span>MODEL TREE</span><span id="model-count" class="tiny-count">0 ITEMS</span></div>
           <div id="model-list" class="model-list"><div class="empty-tree">Your solids will appear here.</div></div>
@@ -59,6 +65,20 @@
         </section>
         <aside class="properties-panel"><div class="panel-heading"><span>PROPERTIES</span><span class="tiny-count">INSPECTOR</span></div><div id="properties-content" class="properties-content"><div class="property-empty"><span>⌗</span><b>Nothing selected</b><small>Create a solid to inspect its properties.</small></div></div><div class="kernel-card"><div class="kernel-card-title"><span class="status-dot"></span> GEOMETRY KERNEL</div><b>OpenCascade.js</b><small>Browser-based solid modeling via WebAssembly.</small></div></aside>
       </main>
+      <div id="load-screen" class="load-screen">
+        <div class="load-dialog">
+          <div class="load-eyebrow">Y.A.R.V.I.S. CAD STUDIO</div>
+          <h1>Choose what to load</h1>
+          <p>Start only the tools you need. You can switch modes later with the Load button.</p>
+          <div class="load-options">
+            <button class="load-option" data-load="liquid"><span>💧</span><b>Liquid load</b><small>Load the Liquid Lab and material simulation only.</small></button>
+            <button class="load-option" data-load="full"><span>⚡</span><b>Full load</b><small>Load liquids, shapes, and the full CAD geometry engine.</small></button>
+            <button class="load-option" data-load="shape"><span>◇</span><b>Shape load</b><small>Load the 90-shape library and geometry tools only.</small></button>
+            <button class="load-option" data-load="offline"><span>◌</span><b>Offline / lightweight</b><small>Use local 3D shapes and liquids without starting OpenCascade.</small></button>
+          </div>
+          <small class="load-note">Offline mode avoids the large CAD kernel; it does not install an offline cache.</small>
+        </div>
+      </div>
       <div id="toast" class="toast" role="status"></div>
     </div>
     <script type="module" src="/src/main.js"></script>
