@@ -70,10 +70,11 @@ let nextId = 1;
 const models = [];
 const undoStack = [], redoStack = [];
 let snapEnabled = true, snapStep = 0.5, restoringHistory = false;
-function historyCopy() { return models.map(item => ({id:item.id,name:item.name,type:item.type,locked:!!item.locked,object:item.object.clone(true)})); }
+function cloneHistoryObject(source) { const copy=source.clone(true); copy.traverse(node=>{ if(node.geometry) node.geometry=node.geometry.clone(); if(node.material) node.material=Array.isArray(node.material)?node.material.map(m=>m.clone()):node.material.clone(); }); return copy; }
+function historyCopy() { return models.map(item => ({id:item.id,name:item.name,type:item.type,locked:!!item.locked,object:cloneHistoryObject(item.object)})); }
 function saveHistory() { if(restoringHistory)return; undoStack.push(historyCopy()); if(undoStack.length>40)undoStack.shift(); redoStack.length=0; updateHistoryButtons(); }
 function updateHistoryButtons() { document.querySelector("#undo-button").disabled=!undoStack.length; document.querySelector("#redo-button").disabled=!redoStack.length; }
-function restoreHistory(state) { restoringHistory=true; models.forEach(item=>scene.remove(item.object)); models.length=0; state.forEach(saved=>{const item={...saved,object:saved.object.clone(true)};scene.add(item.object);models.push(item);}); selectedIds.clear();selectedId=null;restoringHistory=false;refreshSelectionUI();updateHistoryButtons(); }
+function restoreHistory(state) { restoringHistory=true; models.forEach(item=>scene.remove(item.object)); models.length=0; state.forEach(saved=>{const item={...saved,object:cloneHistoryObject(saved.object)};scene.add(item.object);models.push(item);}); selectedIds.clear();selectedId=null;restoringHistory=false;refreshSelectionUI();updateHistoryButtons(); }
 function undo() { if(!undoStack.length)return;redoStack.push(historyCopy());restoreHistory(undoStack.pop());notify("Undo."); }
 function redo() { if(!redoStack.length)return;undoStack.push(historyCopy());restoreHistory(redoStack.pop());notify("Redo."); }
 function snapValue(v) { return snapEnabled?Math.round(v/snapStep)*snapStep:v; }
@@ -576,6 +577,7 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     selectedId = hitItem.id;
     refreshSelectionUI();
     if (!document.querySelector("#sculpt-pane").hidden && hits[0].object.isMesh && hits[0].object.geometry?.attributes?.position) {
+      saveHistory();
       sculptingItem = { ...hitItem, mesh: hits[0].object };
       controls.enabled = false;
       renderer.domElement.setPointerCapture(event.pointerId);
@@ -772,11 +774,15 @@ function selectModel(id) {
     propertiesContent.innerHTML = '<div class="property-empty"><span>⌗</span><b>Nothing selected</b></div>';
     document.querySelector("#selection-label").textContent = "No object selected";
   } else {
-    propertiesContent.innerHTML = `<div class="property-section"><label>OBJECT NAME</label><div class="property-value">${item.name}</div></div><div class="property-section"><label>GEOMETRY TYPE</label><div class="property-value">${item.type}</div></div><div class="property-section"><label>POSITION (MM)</label><div class="transform-grid"><label>X<input data-transform="x" type="number" step="0.5" value="${item.object.position.x.toFixed(2)}"></label><label>Y<input data-transform="y" type="number" step="0.5" value="${item.object.position.y.toFixed(2)}"></label><label>Z<input data-transform="z" type="number" step="0.5" value="${item.object.position.z.toFixed(2)}"></label></div></div><div class="property-section"><label>UNIFORM SIZE</label><input class="size-input" data-transform="scale" type="number" min="0.1" step="0.1" value="${item.object.scale.x.toFixed(2)}"></div><div class="property-note">Drag the solid on the workplane to move it. Change X, Y, Z or size for precise placement.</div><div class="property-value">Object geometry</div><button id="delete-selected" class="danger-button">Delete solid</button>`;
+    propertiesContent.innerHTML = `<div class="property-section"><label>OBJECT NAME</label><input data-transform="name" type="text" value="${item.name.replace(/"/g,"&quot;")}"></div><div class="property-section"><label>GEOMETRY TYPE</label><div class="property-value">${item.type}</div></div><div class="property-section"><label>POSITION · MM</label><div class="transform-grid"><label>X<input data-transform="x" type="number" step="0.5" value="${item.object.position.x.toFixed(2)}"></label><label>Y · RISE<input data-transform="y" type="number" step="0.5" value="${item.object.position.y.toFixed(2)}"></label><label>Z<input data-transform="z" type="number" step="0.5" value="${item.object.position.z.toFixed(2)}"></label></div></div><div class="property-section"><label>STRETCH / SHRINK · SCALE</label><div class="transform-grid"><label>X<input data-transform="sx" type="number" min="0.01" step="0.1" value="${item.object.scale.x.toFixed(2)}"></label><label>Y<input data-transform="sy" type="number" min="0.01" step="0.1" value="${item.object.scale.y.toFixed(2)}"></label><label>Z<input data-transform="sz" type="number" min="0.01" step="0.1" value="${item.object.scale.z.toFixed(2)}"></label></div></div><div class="property-section"><label>ROTATE · DEGREES</label><div class="transform-grid"><label>X<input data-transform="rx" type="number" step="1" value="${THREE.MathUtils.radToDeg(item.object.rotation.x).toFixed(1)}"></label><label>Y<input data-transform="ry" type="number" step="1" value="${THREE.MathUtils.radToDeg(item.object.rotation.y).toFixed(1)}"></label><label>Z<input data-transform="rz" type="number" step="1" value="${THREE.MathUtils.radToDeg(item.object.rotation.z).toFixed(1)}"></label></div></div><div class="property-note">Drag to move. Raise or lower with Shift + drag, or enter a Y value. Stretch each axis independently and rotate in degrees.</div><button id="delete-selected" class="danger-button">Delete solid</button>`;
     propertiesContent.querySelector("#delete-selected").addEventListener("click", () => removeModel(id));
     propertiesContent.querySelectorAll("[data-transform]").forEach(input => input.addEventListener("change", () => {
-      const key=input.dataset.transform, value=Number(input.value); if (!Number.isFinite(value)) return;
-      if (key==="scale") item.object.scale.setScalar(Math.max(0.1,value)); else item.object.position[key]=value;
+      const key=input.dataset.transform, value=input.type==="text"?input.value:Number(input.value);
+      if(key==="name"){const name=value.trim();if(name){saveHistory();item.name=name;refreshTree();document.querySelector("#selection-label").textContent=`Selected: ${item.name}`;}return;}
+      if(!Number.isFinite(value))return; saveHistory();
+      if(["x","y","z"].includes(key))item.object.position[key]=value;
+      else if(["sx","sy","sz"].includes(key))item.object.scale[key[1]]=Math.max(0.01,value);
+      else if(["rx","ry","rz"].includes(key))item.object.rotation[key[1]]=THREE.MathUtils.degToRad(value);
     }));
     document.querySelector("#selection-label").textContent = `Selected: ${item.name}`;
   }
