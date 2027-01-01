@@ -37,6 +37,9 @@
             <option value="zinc">Zinc</option>
             <option value="titanium">Titanium</option>
           </select>
+          <label class="liquid-label liquid-size-label" for="liquid-size">POUR SIZE <span id="liquid-size-value">5 / 10</span></label>
+          <input id="liquid-size" class="liquid-size" type="range" min="1" max="10" step="1" value="5" />
+          <div class="liquid-size-scale"><span>Fine stream</span><span>Heavy pour</span></div>
           <button id="pour-button" class="liquid-button">💧 Pour liquid</button>
           <button id="freeze-button" class="liquid-button freeze-button" disabled>❄ Freeze liquid</button>
           <button id="freeze-crystals-button" class="liquid-button crystal-freeze-button" disabled>✧ Freeze crystals</button>
