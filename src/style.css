@@ -28,3 +28,21 @@
 .liquid-size-label span{color:#a8c9e8;font-variant-numeric:tabular-nums}
 .liquid-size{width:100%;margin:2px 0 0;accent-color:#55b9ee;cursor:pointer}
 .liquid-size-scale{display:flex;justify-content:space-between;color:#647b94;font-size:8px;margin-top:2px}
+
+
+/* Startup load profiles */
+.load-screen{position:fixed;inset:64px 0 0;z-index:10;display:grid;place-items:center;padding:22px;background:rgba(5,9,15,.94);backdrop-filter:blur(12px)}
+.load-screen.hidden{display:none}
+.load-dialog{width:min(680px,100%);padding:28px;border:1px solid #29415a;border-radius:13px;background:linear-gradient(145deg,#111e2c,#0b121c);box-shadow:0 24px 80px #0009}
+.load-eyebrow{color:#67b9ff;font-size:9px;font-weight:800;letter-spacing:.2em}
+.load-dialog h1{margin:10px 0 7px;color:#edf5ff;font-size:25px}
+.load-dialog>p{margin:0 0 20px;color:#8ca1ba;font-size:12px;line-height:1.6}
+.load-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.load-option{min-height:126px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;padding:15px;border:1px solid #2b4057;border-radius:8px;background:#101c2a;text-align:left}
+.load-option:hover{border-color:#4c9de5;background:#14283b}
+.load-option>span{font-size:23px;color:#8ccaff}
+.load-option b{font-size:12px;color:#e6f1ff}
+.load-option small{font-size:10px;line-height:1.5;color:#8499b2}
+.load-note{display:block;margin-top:15px;color:#667d96;font-size:9px;line-height:1.5}
+[hidden]{display:none!important}
+@media(max-width:620px){.load-dialog{padding:19px}.load-dialog h1{font-size:21px}.load-options{grid-template-columns:1fr}.load-option{min-height:94px}.load-screen{inset:64px 0 0}}
