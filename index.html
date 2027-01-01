@@ -11,7 +11,7 @@
       <header class="topbar">
         <a class="brand" href="#" aria-label="YARVIS CAD home"><span class="brand-mark">Y</span><span>Y.A.R.V.I.S. <small>CAD STUDIO</small></span></a>
         <div class="top-status"><span class="status-dot"></span><span id="kernel-status">Choose a load profile</span></div>
-        <div class="top-actions"><button id="import-button" class="quiet-button">↑ Import</button><input id="import-input" type="file" accept=".glb,.gltf,.obj,.stl" hidden /><button id="home-button" class="quiet-button">← Y.A.R.V.I.S.</button><button id="load-button" class="quiet-button">Load ▾</button><button id="export-button" class="primary-button" disabled>Export GLB</button></div>
+        <div class="top-actions"><button id="design-mode" class="mode-button active">3D Design</button><button id="circuits-mode" class="mode-button">Circuits</button><button id="import-button" class="quiet-button">↑ Import</button><input id="import-input" type="file" accept=".glb,.gltf,.obj,.stl" hidden /><button id="home-button" class="quiet-button">← Y.A.R.V.I.S.</button><button id="load-button" class="quiet-button">Load ▾</button><button id="export-button" class="primary-button" disabled>Export GLB</button></div>
       </header>
       <main class="workspace">
         <aside class="tool-panel">
@@ -100,6 +100,38 @@
           </section>
           <div class="kernel-card"><div class="kernel-card-title"><span class="status-dot"></span> GEOMETRY KERNEL</div><b>OpenCascade.js</b><small>Browser-based solid modeling via WebAssembly.</small></div></aside>
       </main>
+      <section id="circuits-workspace" class="circuits-workspace" hidden>
+        <aside class="circuit-sidebar">
+          <div class="panel-heading"><span>COMPONENTS</span><span class="tiny-count">CIRCUITS</span></div>
+          <p class="panel-hint">Choose a component to place it on your circuit board.</p>
+          <input id="circuit-search" class="liquid-select" type="search" placeholder="Find components…" />
+          <div id="circuit-palette" class="circuit-palette">
+            <button class="circuit-part" data-part="battery"><span class="part-symbol battery-symbol">＋ −</span><b>9V Battery</b></button>
+            <button class="circuit-part" data-part="resistor"><span class="part-symbol resistor-symbol">━▱━</span><b>Resistor</b></button>
+            <button class="circuit-part" data-part="led"><span class="part-symbol led-symbol">◉</span><b>LED</b></button>
+            <button class="circuit-part" data-part="switch"><span class="part-symbol switch-symbol">⌁</span><b>Slide switch</b></button>
+            <button class="circuit-part" data-part="button"><span class="part-symbol">▣</span><b>Pushbutton</b></button>
+            <button class="circuit-part" data-part="potentiometer"><span class="part-symbol">◉</span><b>Potentiometer</b></button>
+            <button class="circuit-part" data-part="motor"><span class="part-symbol">M</span><b>DC motor</b></button>
+            <button class="circuit-part" data-part="buzzer"><span class="part-symbol">)))</span><b>Buzzer</b></button>
+          </div>
+          <div class="circuit-tip">Tip: place parts, then click two terminals to connect them with a wire.</div>
+        </aside>
+        <section class="circuit-main">
+          <div class="circuit-toolbar">
+            <div><span class="view-label">CIRCUIT WORKSPACE</span><span class="view-subtitle">Interactive electronics bench</span></div>
+            <div class="circuit-actions"><button id="circuit-wire" class="quiet-button">⌁ Wire</button><button id="circuit-simulate" class="primary-button">▶ Start simulation</button><button id="circuit-clear" class="quiet-button">Clear</button></div>
+          </div>
+          <div id="circuit-board-wrap" class="circuit-board-wrap">
+            <div id="circuit-board" class="circuit-board"><div class="circuit-empty">Choose a component to begin building your circuit.</div></div>
+          </div>
+          <div class="circuit-statusbar"><span id="circuit-status">Simulation stopped</span><span>Click a pin, then another pin, to wire components</span></div>
+        </section>
+        <aside class="circuit-inspector">
+          <div class="panel-heading"><span>COMPONENT INFO</span><span class="tiny-count">INSPECTOR</span></div>
+          <div id="circuit-inspector" class="circuit-inspector-content"><div class="property-empty"><span>⌁</span><b>No component selected</b><small>Select a component to inspect or edit it.</small></div></div>
+        </aside>
+      </section>
       <div id="load-screen" class="load-screen">
         <div class="load-dialog">
           <div class="load-eyebrow">Y.A.R.V.I.S. CAD STUDIO</div>
