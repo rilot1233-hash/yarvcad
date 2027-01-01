@@ -97,19 +97,19 @@ for (const kind of Object.keys(liquidMaterials)) {
   fluidSurfaces[kind] = surface;
 }
 let liquidSurfaceTimer = 0;
-const MAX_LIQUID_DROPS = 2400;
+const MAX_LIQUID_DROPS = 6000;
 function getPourSize() {
   return Number(document.querySelector("#liquid-size").value);
 }
 function getPourRadiusScale() {
-  return 0.55 + getPourSize() * 0.15;
+  return 0.45 + getPourSize() * 0.085;
 }
 function spawnPourBurst(kind, point, normal = new THREE.Vector3(0, 1, 0)) {
   const size = getPourSize();
-  const count = 2 + Math.floor(size * 0.8);
+  const count = 2 + Math.floor(size * 1.2);
   const radiusScale = getPourRadiusScale();
   for (let i = 0; i < count; i++) {
-    const spread = 0.08 + size * 0.025;
+    const spread = 0.06 + size * 0.035;
     const offset = new THREE.Vector3(
       (Math.random() - 0.5) * spread,
       Math.random() * spread * 0.65,
@@ -416,7 +416,7 @@ document.querySelector("#freeze-crystals-button").addEventListener("click", () =
 const liquidSizeControl = document.querySelector("#liquid-size");
 const liquidSizeValue = document.querySelector("#liquid-size-value");
 liquidSizeControl.addEventListener("input", () => {
-  liquidSizeValue.textContent = `${getPourSize()} / 10`;
+  liquidSizeValue.textContent = `${getPourSize()} / 20`;
 });
 document.querySelector("#pour-button").addEventListener("click", () => setPouring(!pouring));
 document.querySelector("#freeze-button").addEventListener("click", freezeLiquids);
