@@ -3,7 +3,6 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
-import initOpenCascade from "opencascade.js";
 import "./style.css";
 
 const viewport = document.querySelector("#viewport");
@@ -16,6 +15,7 @@ const exportButton = document.querySelector("#export-button");
 const toast = document.querySelector("#toast");
 
 let oc = null;
+let kernelPromise = null;
 let selectedId = null;
 let nextId = 1;
 const models = [];
@@ -621,7 +621,7 @@ function removeModel(id) {
 
 async function createSolid(type) {
   try {
-    if (!oc) return notify("CAD kernel is still loading.");
+    if (!oc) await startKernel();
     const shape = addShapeToKernel(type);
     const blob = exportShapeAsGlb(shape);
     const url = URL.createObjectURL(blob);
@@ -852,19 +852,50 @@ function downloadBlob(blob, filename) {
 }
 
 async function startKernel() {
-  try {
+  if (oc) return oc;
+  if (kernelPromise) return kernelPromise;
+
+  kernelPromise = (async () => {
+    loadingScreen.classList.remove("hidden");
+    loadingScreen.innerHTML = '<div class="loader-ring"></div><b>Starting CAD geometry kernel</b><span>Downloading and compiling OpenCascade. On a Chromebook, the first startup can take a little while…</span>';
     statusLabel.textContent = "Loading OpenCascade WebAssembly…";
-    oc = await initOpenCascade();
-    statusLabel.textContent = "OpenCascade ready";
-    document.querySelector(".status-dot").classList.add("ready");
-    document.querySelectorAll("[data-shape]").forEach((button) => (button.disabled = false));
-    exportButton.disabled = false;
-    loadingScreen.classList.add("hidden");
-    notify("CAD geometry kernel is ready.");
-  } catch (error) {
-    console.error("OpenCascade initialization failed:", error);
-    statusLabel.textContent = "Kernel failed to load";
-    loadingScreen.innerHTML = '<b>CAD kernel could not start</b><span>Check the deployment build and WebAssembly asset path.</span>';
-  }
+
+    try {
+      // Load the very large CAD engine only when the user first creates a true solid.
+      // This lets the 3D workspace and liquid lab start immediately on lower-memory devices.
+      const { default: initOpenCascade } = await import("opencascade.js");
+      oc = await initOpenCascade();
+
+      statusLabel.textContent = "OpenCascade ready";
+      document.querySelector(".status-dot").classList.add("ready");
+      document.querySelectorAll("[data-shape]").forEach((button) => (button.disabled = false));
+      exportButton.disabled = false;
+      loadingScreen.classList.add("hidden");
+      notify("CAD geometry kernel is ready.");
+      return oc;
+    } catch (error) {
+      console.error("OpenCascade initialization failed:", error);
+      statusLabel.textContent = "Kernel failed to load";
+      const message = error instanceof Error ? error.message : String(error);
+      loadingScreen.innerHTML = "";
+      const heading = document.createElement("b");
+      heading.textContent = "CAD kernel could not start";
+      const detail = document.createElement("span");
+      detail.textContent = message || "The browser could not initialize WebAssembly.";
+      const hint = document.createElement("span");
+      hint.textContent = "Refresh and try again. If it repeats, send us this error.";
+      loadingScreen.append(heading, detail, hint);
+      throw error;
+    } finally {
+      kernelPromise = null;
+    }
+  })();
+
+  return kernelPromise;
 }
-startKernel();
+
+// Start the lightweight 3D workspace immediately. OpenCascade is loaded on demand
+// when the user chooses Box or Sphere, avoiding a long blank startup on Chromebooks.
+statusLabel.textContent = "Ready · CAD kernel loads when needed";
+document.querySelectorAll("[data-shape]").forEach((button) => (button.disabled = false));
+loadingScreen.classList.add("hidden");
