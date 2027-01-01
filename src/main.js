@@ -18,6 +18,38 @@ const toast = document.querySelector("#toast");
 const loadScreen = document.querySelector("#load-screen");
 const loadButton = document.querySelector("#load-button");
 const appRoot = document.querySelector("#app");
+const sculptState = { tool: "grab", radius: 1, strength: 35, symmetry: { x: false, y: false, z: false } };
+document.querySelectorAll("[data-side-tab]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const tab = button.dataset.sideTab;
+    document.querySelectorAll("[data-side-tab]").forEach((item) => item.classList.toggle("active", item === button));
+    document.querySelector("#properties-pane").hidden = tab !== "properties";
+    document.querySelector("#sculpt-pane").hidden = tab !== "sculpt";
+  });
+});
+document.querySelectorAll("[data-sculpt-tool]").forEach((button) => {
+  button.addEventListener("click", () => {
+    sculptState.tool = button.dataset.sculptTool;
+    document.querySelectorAll("[data-sculpt-tool]").forEach((item) => item.classList.toggle("active", item === button));
+    document.querySelector("#sculpt-status").textContent = `${sculptState.tool[0].toUpperCase() + sculptState.tool.slice(1)} brush selected · deformation engine is the next step.`;
+  });
+});
+document.querySelector("#brush-size").addEventListener("input", (event) => {
+  sculptState.radius = Number(event.target.value);
+  document.querySelector("#brush-size-value").textContent = sculptState.radius.toFixed(1);
+});
+document.querySelector("#brush-strength").addEventListener("input", (event) => {
+  sculptState.strength = Number(event.target.value);
+  document.querySelector("#brush-strength-value").textContent = `${sculptState.strength}%`;
+});
+for (const axis of ["x", "y", "z"]) {
+  document.querySelector(`#symmetry-${axis}`).addEventListener("change", (event) => {
+    sculptState.symmetry[axis] = event.target.checked;
+    const enabled = Object.keys(sculptState.symmetry).filter((key) => sculptState.symmetry[key]).map((key) => key.toUpperCase());
+    document.querySelector("#sculpt-status").textContent = enabled.length ? `Symmetry axes: ${enabled.join(", ")} · brush: ${sculptState.tool}.` : `No symmetry · brush: ${sculptState.tool}.`;
+  });
+}
+
 
 // Bind the load chooser before initializing the 3D engine so startup choices
 // remain responsive even if a graphics subsystem fails during initialization.
