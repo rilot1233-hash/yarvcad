@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import initOpenCascade from "opencascade.js";
 import "./style.css";
@@ -791,18 +792,24 @@ document.querySelector("#home-button").addEventListener("click", () => {
   else notify("Return to Y.A.R.V.I.S. using your previous browser tab.");
 });
 
-exportButton.addEventListener("click", () => {
-  if (!models.length) return notify("Create a solid before exporting.");
+exportButton.addEventListener("click", async () => {
+  if (!models.length) return notify("Create an object before exporting.");
   try {
-    const blobs = models.map((item) => exportShapeAsGlb(item.shape));
-    if (blobs.length === 1) {
-      downloadBlob(blobs[0], "yarvis-model.glb");
-    } else {
-      notify("Export one solid at a time for now. Multi-solid export is coming next.");
+    const group = new THREE.Group();
+    for (const item of models) {
+      const clone = item.object.clone(true);
+      clone.position.copy(item.object.position);
+      clone.rotation.copy(item.object.rotation);
+      clone.scale.copy(item.object.scale);
+      group.add(clone);
     }
+    const exporter = new GLTFExporter();
+    const result = await exporter.parseAsync(group, { binary: true, onlyVisible: true });
+    downloadBlob(new Blob([result], { type: "model/gltf-binary" }), "yarvis-model.glb");
+    notify("Exported all visible CAD objects to GLB.");
   } catch (error) {
     console.error(error);
-    notify("Export failed. Check the browser console.");
+    notify("Export failed. Try removing unsupported objects and retry.");
   }
 });
 
