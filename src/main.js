@@ -1243,5 +1243,28 @@ function applyLoadMode(mode) {
   }
 }
 
+
+// Secure cross-window bridge for the Y.A.R.V.I.S. host application.
+const yarvisHostOrigin = "https://script.google.com";
+function reportToYarvis(type, extra = {}) {
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage({ source: "YARVIS_CAD", type, ...extra }, "*");
+  }
+}
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent || !event.data || event.data.source !== "YARVIS_HOST") return;
+  const message = event.data;
+  if (message.type === "add-shape") {
+    const allowed = new Set(["Cube", "Sphere", "Cylinder", "Cone", "Pyramid", "Crystal"]);
+    const shape = allowed.has(message.shape) ? message.shape : "Cube";
+    createLibraryShape(shape);
+    reportToYarvis("status", { message: shape + " added to CAD scene" });
+  } else if (message.type === "export") {
+    exportButton.click();
+    reportToYarvis("status", { message: "Export requested from CAD Studio" });
+  }
+});
+reportToYarvis("ready");
+
 statusLabel.textContent = "Choose a load profile";
 loadingScreen.classList.add("hidden");
