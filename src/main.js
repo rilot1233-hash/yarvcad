@@ -20,6 +20,10 @@ const appRoot = document.querySelector("#app");
 let oc = null;
 let kernelPromise = null;
 let selectedId = null;
+const selectedIds = new Set();
+let selectionBox = null;
+let selectionStart = null;
+let selectionAdditive = false;
 let nextId = 1;
 const models = [];
 
@@ -423,93 +427,131 @@ liquidSizeControl.addEventListener("input", () => {
 });
 document.querySelector("#pour-button").addEventListener("click", () => setPouring(!pouring));
 document.querySelector("#freeze-button").addEventListener("click", freezeLiquids);
+function canvasPoint(event) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  return { x: event.clientX - rect.left, y: event.clientY - rect.top, width: rect.width, height: rect.height };
+}
+function ensureSelectionBox() {
+  if (selectionBox) return selectionBox;
+  selectionBox = document.createElement("div");
+  selectionBox.className = "cad-selection-box";
+  selectionBox.style.cssText = "position:absolute;display:none;pointer-events:none;z-index:8;border:1px solid #65b8ff;background:#4b9fff22;box-shadow:0 0 0 1px #13283b";
+  viewport.append(selectionBox);
+  return selectionBox;
+}
 renderer.domElement.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   if (pouring) {
-    const rect = renderer.domElement.getBoundingClientRect();
-    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    const p = canvasPoint(event);
+    pointer.set((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hits = raycaster.intersectObjects(models.map((item) => item.object), true);
-    if (hits.length) {
-      addLiquidAt(hits[0].point, hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld));
-    } else if (raycaster.ray.intersectPlane(floor, dragPoint)) {
-      addLiquidAt(dragPoint);
-    }
+    if (hits.length) addLiquidAt(hits[0].point, hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld));
+    else if (raycaster.ray.intersectPlane(floor, dragPoint)) addLiquidAt(dragPoint);
     if (hits.length || raycaster.ray.intersectPlane(floor, dragPoint)) {
-      if (hits.length) lastPourPoint = hits[0].point.clone();
-      else lastPourPoint = dragPoint.clone();
-      activePour = true;
-      controls.enabled = false;
-      renderer.domElement.setPointerCapture(event.pointerId);
+      lastPourPoint = hits.length ? hits[0].point.clone() : dragPoint.clone();
+      activePour = true; controls.enabled = false; renderer.domElement.setPointerCapture(event.pointerId);
     }
     return;
   }
-  const rect = renderer.domElement.getBoundingClientRect();
-  pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  const p = canvasPoint(event);
+  pointer.set((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
   const hits = raycaster.intersectObjects(models.map((item) => item.object), true);
-  if (!hits.length) return;
-  let root = hits[0].object;
-  while (root.parent && !models.some((item) => item.object === root)) root = root.parent;
-  draggingItem = models.find((item) => item.object === root) || null;
-  if (!draggingItem) return;
-  selectModel(draggingItem.id);
-  dragPlane.constant = -draggingItem.object.position.y;
-  dragStartY = draggingItem.object.position.y;
-  dragStartClientY = event.clientY;
-  if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) dragOffset.copy(dragPoint).sub(draggingItem.object.position);
+  if (hits.length) {
+    let root = hits[0].object;
+    while (root.parent && !models.some((item) => item.object === root)) root = root.parent;
+    const hitItem = models.find((item) => item.object === root);
+    if (!hitItem) return;
+    if (event.shiftKey) {
+      if (selectedIds.has(hitItem.id)) selectedIds.delete(hitItem.id);
+      else selectedIds.add(hitItem.id);
+      selectedId = hitItem.id;
+      refreshSelectionUI();
+      return;
+    }
+    if (!selectedIds.has(hitItem.id)) {
+      selectedIds.clear();
+      selectedIds.add(hitItem.id);
+    }
+    selectedId = hitItem.id;
+    refreshSelectionUI();
+    draggingItem = hitItem;
+    dragPlane.constant = -hitItem.object.position.y;
+    dragStartY = hitItem.object.position.y;
+    dragStartClientY = event.clientY;
+    if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) dragOffset.copy(dragPoint).sub(hitItem.object.position);
+    controls.enabled = false;
+    renderer.domElement.setPointerCapture(event.pointerId);
+    return;
+  }
+  if (!event.shiftKey) selectedIds.clear();
+  selectedId = selectedIds.size ? [...selectedIds].at(-1) : null;
+  selectionStart = { x: p.x, y: p.y };
+  selectionAdditive = event.shiftKey;
+  const box = ensureSelectionBox();
+  box.style.display = "block";
+  box.style.left = `${p.x}px`; box.style.top = `${p.y}px`;
+  box.style.width = "0px"; box.style.height = "0px";
   controls.enabled = false;
   renderer.domElement.setPointerCapture(event.pointerId);
+  refreshSelectionUI();
 });
 renderer.domElement.addEventListener("pointermove", (event) => {
   if (activePour) {
-    const rect = renderer.domElement.getBoundingClientRect();
-    pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+    const p = canvasPoint(event);
+    pointer.set((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
     const floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     const hits = raycaster.intersectObjects(models.map((item) => item.object), true);
-    let pourPoint = null;
-    let pourNormal = new THREE.Vector3(0, 1, 0);
-    if (hits.length) {
-      pourPoint = hits[0].point.clone();
-      pourNormal = hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld);
-    } else if (raycaster.ray.intersectPlane(floor, dragPoint)) {
-      pourPoint = dragPoint.clone();
-    }
-    if (pourPoint && lastPourPoint && pourPoint.distanceTo(lastPourPoint) > 0.55) {
-      addLiquidAt(pourPoint, pourNormal);
-      lastPourPoint.copy(pourPoint);
-    }
+    let pourPoint = null, pourNormal = new THREE.Vector3(0, 1, 0);
+    if (hits.length) { pourPoint = hits[0].point.clone(); pourNormal = hits[0].face.normal.clone().transformDirection(hits[0].object.matrixWorld); }
+    else if (raycaster.ray.intersectPlane(floor, dragPoint)) pourPoint = dragPoint.clone();
+    if (pourPoint && lastPourPoint && pourPoint.distanceTo(lastPourPoint) > 0.55) { addLiquidAt(pourPoint, pourNormal); lastPourPoint.copy(pourPoint); }
+    return;
+  }
+  if (selectionStart) {
+    const p = canvasPoint(event), left = Math.min(selectionStart.x,p.x), top = Math.min(selectionStart.y,p.y);
+    const box = ensureSelectionBox();
+    box.style.left = `${left}px`; box.style.top = `${top}px`;
+    box.style.width = `${Math.abs(p.x-selectionStart.x)}px`; box.style.height = `${Math.abs(p.y-selectionStart.y)}px`;
     return;
   }
   if (!draggingItem) return;
-  const rect = renderer.domElement.getBoundingClientRect();
-  pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
+  const p = canvasPoint(event);
+  pointer.set((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  if (event.shiftKey) {
-    // Hold Shift while dragging to move the selected solid vertically.
-    draggingItem.object.position.y = Math.max(0, dragStartY + (dragStartClientY - event.clientY) * 0.035);
-  } else if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
-    draggingItem.object.position.x = dragPoint.x - dragOffset.x;
-    draggingItem.object.position.z = dragPoint.z - dragOffset.z;
+  if (event.shiftKey) draggingItem.object.position.y = Math.max(0, dragStartY + (dragStartClientY-event.clientY)*0.035);
+  else if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
+    draggingItem.object.position.x = dragPoint.x-dragOffset.x;
+    draggingItem.object.position.z = dragPoint.z-dragOffset.z;
   }
-  for (const axis of ["x", "y", "z"]) {
+  for (const axis of ["x","y","z"]) {
     const field = propertiesContent.querySelector(`[data-transform="${axis}"]`);
     if (field) field.value = draggingItem.object.position[axis].toFixed(2);
   }
 });
-function stopObjectDrag() {
-  if (activePour) {
-    activePour = false;
-    lastPourPoint = null;
-    controls.enabled = true;
-    return;
+function finishPointerAction() {
+  if (activePour) { activePour=false; lastPourPoint=null; controls.enabled=true; return; }
+  if (selectionStart) {
+    const box = ensureSelectionBox(), left = parseFloat(box.style.left), top = parseFloat(box.style.top);
+    const width = parseFloat(box.style.width), height = parseFloat(box.style.height);
+    if (width > 5 || height > 5) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      for (const item of models) {
+        const center = new THREE.Box3().setFromObject(item.object).getCenter(new THREE.Vector3()).project(camera);
+        const x = (center.x+1)*0.5*rect.width, y = (1-center.y)*0.5*rect.height;
+        if (x >= left && x <= left+width && y >= top && y <= top+height) selectedIds.add(item.id);
+      }
+    }
+    box.style.display="none"; selectionStart=null; selectedId=selectedIds.size?[...selectedIds].at(-1):null;
+    refreshSelectionUI(); controls.enabled=true; return;
   }
-  if (!draggingItem) return;
-  draggingItem = null;
-  controls.enabled = true;
+  if (draggingItem) { draggingItem=null; controls.enabled=true; }
 }
+renderer.domElement.addEventListener("pointerup", finishPointerAction);
+renderer.domElement.addEventListener("pointercancel", finishPointerAction);
 renderer.domElement.addEventListener("pointerup", stopObjectDrag);
 renderer.domElement.addEventListener("pointercancel", stopObjectDrag);
 
@@ -615,57 +657,61 @@ function exportShapeAsGlb(shape) {
 }
 
 function refreshTree() {
-  modelCount.textContent = `${models.length} ITEM${models.length === 1 ? "" : "S"}`;
-  if (!models.length) {
-    modelList.innerHTML = '<div class="empty-tree">Your solids will appear here.</div>';
-    return;
-  }
+  modelCount.textContent = `${models.length} ITEM${models.length === 1 ? "" : "S"} · ${selectedIds.size} SELECTED`;
+  if (!models.length) { modelList.innerHTML = '<div class="empty-tree">Your solids will appear here.</div>'; return; }
   modelList.innerHTML = "";
   for (const item of models) {
     const row = document.createElement("button");
-    row.className = `model-row ${item.id === selectedId ? "selected" : ""}`;
-    row.innerHTML = `<span class="tree-cube">◇</span><span>${item.name}</span><span class="tree-kind">SOLID</span>`;
-    row.addEventListener("click", () => selectModel(item.id));
+    row.className = `model-row ${selectedIds.has(item.id) ? "selected" : ""}`;
+    row.innerHTML = `<span class="tree-cube">◇</span><span>${item.name}</span><span class="tree-kind">${item.type}</span>`;
+    row.addEventListener("click", (event) => {
+      if (event.shiftKey) {
+        if (selectedIds.has(item.id)) selectedIds.delete(item.id); else selectedIds.add(item.id);
+      } else { selectedIds.clear(); selectedIds.add(item.id); }
+      selectedId=item.id; refreshSelectionUI();
+    });
     modelList.append(row);
   }
 }
-
+function refreshSelectionUI() {
+  const selected = models.filter(item => selectedIds.has(item.id));
+  selectedId = selectedIds.has(selectedId) ? selectedId : (selected.length ? selected[selected.length-1].id : null);
+  if (selected.length > 1) {
+    propertiesContent.innerHTML = `<div class="property-section"><label>MULTIPLE SELECTION</label><div class="property-value">${selected.length} objects selected</div></div><div class="property-note">Move any selected object individually. Grouping and shared transforms are coming next.</div><button id="delete-selected" class="danger-button">Delete ${selected.length} objects</button>`;
+    propertiesContent.querySelector("#delete-selected").addEventListener("click", deleteSelectedModels);
+    document.querySelector("#selection-label").textContent = `${selected.length} objects selected`;
+  } else if (selected.length === 1) selectModel(selected[0].id);
+  else selectModel(null);
+  refreshTree();
+}
 function selectModel(id) {
-  selectedId = id;
-  const item = models.find((model) => model.id === id);
+  selectedIds.clear();
+  if (id !== null && id !== undefined) selectedIds.add(id);
+  selectedId = id ?? null;
+  const item = models.find(model => model.id === id);
   if (!item) {
     propertiesContent.innerHTML = '<div class="property-empty"><span>⌗</span><b>Nothing selected</b></div>';
     document.querySelector("#selection-label").textContent = "No object selected";
   } else {
-    propertiesContent.innerHTML = `<div class="property-section"><label>OBJECT NAME</label><div class="property-value">${item.name}</div></div><div class="property-section"><label>GEOMETRY TYPE</label><div class="property-value">${item.type}</div></div><div class="property-section"><label>POSITION (MM)</label><div class="transform-grid"><label>X<input data-transform="x" type="number" step="0.5" value="${item.object.position.x.toFixed(2)}"></label><label>Y<input data-transform="y" type="number" step="0.5" value="${item.object.position.y.toFixed(2)}"></label><label>Z<input data-transform="z" type="number" step="0.5" value="${item.object.position.z.toFixed(2)}"></label></div></div><div class="property-section"><label>UNIFORM SIZE</label><input class="size-input" data-transform="scale" type="number" min="0.1" step="0.1" value="${item.object.scale.x.toFixed(2)}"></div><div class="property-note">Drag the solid on the workplane to move it. Change X, Y, Z or size for precise placement.</div><div class="property-value">OpenCascade B-Rep solid</div><button id="delete-selected" class="danger-button">Delete solid</button>`;
+    propertiesContent.innerHTML = `<div class="property-section"><label>OBJECT NAME</label><div class="property-value">${item.name}</div></div><div class="property-section"><label>GEOMETRY TYPE</label><div class="property-value">${item.type}</div></div><div class="property-section"><label>POSITION (MM)</label><div class="transform-grid"><label>X<input data-transform="x" type="number" step="0.5" value="${item.object.position.x.toFixed(2)}"></label><label>Y<input data-transform="y" type="number" step="0.5" value="${item.object.position.y.toFixed(2)}"></label><label>Z<input data-transform="z" type="number" step="0.5" value="${item.object.position.z.toFixed(2)}"></label></div></div><div class="property-section"><label>UNIFORM SIZE</label><input class="size-input" data-transform="scale" type="number" min="0.1" step="0.1" value="${item.object.scale.x.toFixed(2)}"></div><div class="property-note">Drag the solid on the workplane to move it. Change X, Y, Z or size for precise placement.</div><div class="property-value">Object geometry</div><button id="delete-selected" class="danger-button">Delete solid</button>`;
     propertiesContent.querySelector("#delete-selected").addEventListener("click", () => removeModel(id));
-    propertiesContent.querySelectorAll("[data-transform]").forEach((input) => {
-      input.addEventListener("change", () => {
-        const key = input.dataset.transform;
-        const value = Number(input.value);
-        if (!Number.isFinite(value)) return;
-        if (key === "scale") {
-          const safe = Math.max(0.1, value);
-          item.object.scale.setScalar(safe);
-        } else {
-          item.object.position[key] = value;
-        }
-      });
-    });
+    propertiesContent.querySelectorAll("[data-transform]").forEach(input => input.addEventListener("change", () => {
+      const key=input.dataset.transform, value=Number(input.value); if (!Number.isFinite(value)) return;
+      if (key==="scale") item.object.scale.setScalar(Math.max(0.1,value)); else item.object.position[key]=value;
+    }));
     document.querySelector("#selection-label").textContent = `Selected: ${item.name}`;
   }
   refreshTree();
 }
-
-function removeModel(id) {
-  const index = models.findIndex((item) => item.id === id);
-  if (index < 0) return;
-  scene.remove(models[index].object);
-  models.splice(index, 1);
-  selectModel(null);
-  notify("Solid removed from the scene.");
+function deleteSelectedModels() {
+  for (let i=models.length-1;i>=0;i--) if (selectedIds.has(models[i].id)) { scene.remove(models[i].object); models.splice(i,1); }
+  selectedIds.clear(); selectedId=null; refreshSelectionUI(); notify("Selected objects deleted.");
 }
-
+function removeModel(id) {
+  const index=models.findIndex(item=>item.id===id); if(index<0)return;
+  scene.remove(models[index].object); models.splice(index,1); selectedIds.delete(id);
+  selectedId=selectedIds.size?[...selectedIds].at(-1):null; refreshSelectionUI(); notify("Solid removed from the scene.");
+}
 async function createSolid(type) {
   try {
     if (!oc) await startKernel();
@@ -842,6 +888,27 @@ function createLibraryShape(name) {
   notify(`${name} added to the 3D workspace.`);
 }
 
+document.addEventListener("keydown", (event) => {
+  const tag = event.target?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || event.target?.isContentEditable) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+    event.preventDefault(); selectedIds.clear(); for (const item of models) selectedIds.add(item.id);
+    selectedId=models.length?models[models.length-1].id:null; refreshSelectionUI();
+  } else if (event.key === "Delete" || event.key === "Backspace") {
+    if (selectedIds.size) { event.preventDefault(); deleteSelectedModels(); }
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
+    event.preventDefault();
+    const originals=models.filter(item=>selectedIds.has(item.id));
+    const copies=[];
+    for(const item of originals) {
+      const object=item.object.clone(true); object.position.x+=0.8; object.position.z+=0.8; scene.add(object);
+      const id=nextId++; const copy={...item,id,name:item.name.replace(/\\s+\\d+$/, "")+` ${id}`,object,shape:null};
+      models.push(copy); copies.push(id);
+    }
+    selectedIds.clear(); copies.forEach(id=>selectedIds.add(id)); selectedId=copies.at(-1)??null; refreshSelectionUI();
+    if(copies.length) notify(`Duplicated ${copies.length} object(s).`);
+  }
+});
 document.querySelector("#reset-view").addEventListener("click", () => {
   camera.position.set(9, 8, 11);
   controls.target.set(0, 1, 0);
