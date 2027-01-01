@@ -23,3 +23,8 @@
 .library-empty{grid-column:1/-1;color:#71859e;font-size:9px;padding:8px}
 .crystal-label{margin-top:15px}
 .crystal-freeze-button{border-color:#8a6db5;background:#241b36;color:#ddc7ff}
+
+.liquid-size-label{display:flex;justify-content:space-between;align-items:center;margin-top:12px}
+.liquid-size-label span{color:#a8c9e8;font-variant-numeric:tabular-nums}
+.liquid-size{width:100%;margin:2px 0 0;accent-color:#55b9ee;cursor:pointer}
+.liquid-size-scale{display:flex;justify-content:space-between;color:#647b94;font-size:8px;margin-top:2px}
