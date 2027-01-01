@@ -81,6 +81,29 @@
       </div>
       <div id="toast" class="toast" role="status"></div>
     </div>
+    <script>
+      // Keep the startup chooser responsive even if the CAD module fails before
+      // its own event handlers are registered.
+      document.addEventListener("click", function (event) {
+        const target = event.target;
+        const choice = target && target.closest ? target.closest("[data-load]") : null;
+        if (!choice) return;
+        event.preventDefault();
+        window.__yarvisRequestedLoadMode = choice.dataset.load;
+        const chooser = document.getElementById("load-screen");
+        if (chooser) chooser.classList.add("hidden");
+        const status = document.getElementById("kernel-status");
+        if (status) status.textContent = "Starting " + choice.dataset.load + " mode…";
+        window.dispatchEvent(new CustomEvent("yarvis-load-mode", { detail: choice.dataset.load }));
+      });
+      document.addEventListener("click", function (event) {
+        const target = event.target;
+        if (target && target.closest && target.closest("#load-button")) {
+          const chooser = document.getElementById("load-screen");
+          if (chooser) chooser.classList.remove("hidden");
+        }
+      });
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
