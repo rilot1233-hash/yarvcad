@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { OBJLoader } from "three/addons/loaders/OBJLoader.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import "./style.css";
 
@@ -944,6 +946,65 @@ document.querySelector("#clear-scene").addEventListener("click", () => {
 document.querySelector("#home-button").addEventListener("click", () => {
   if (document.referrer) history.back();
   else notify("Return to Y.A.R.V.I.S. using your previous browser tab.");
+});
+
+
+// Import common mesh formats into the model tree.
+const importButton = document.querySelector("#import-button");
+const importInput = document.querySelector("#import-input");
+importButton.addEventListener("click", () => importInput.click());
+importInput.addEventListener("change", async () => {
+  const file = importInput.files?.[0];
+  if (!file) return;
+  const extension = file.name.split(".").pop().toLowerCase();
+  try {
+    let object;
+    if (extension === "glb" || extension === "gltf") {
+      const data = await file.arrayBuffer();
+      const gltf = await new GLTFLoader().parseAsync(data, "");
+      object = gltf.scene || gltf.scenes?.[0];
+    } else if (extension === "obj") {
+      object = new OBJLoader().parse(await file.text());
+    } else if (extension === "stl") {
+      const geometry = new STLLoader().parse(await file.arrayBuffer());
+      geometry.computeVertexNormals();
+      object = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+        color: 0x8eabc9, metalness: 0.28, roughness: 0.38
+      }));
+    } else {
+      throw new Error("Choose a GLB, GLTF, OBJ, or STL file.");
+    }
+    if (!object) throw new Error("The file did not contain a usable 3D scene.");
+    object.traverse((node) => {
+      if (!node.isMesh) return;
+      if (Array.isArray(node.material)) {
+        node.material = node.material.map((material) => material.clone());
+      } else if (node.material) {
+        node.material = node.material.clone();
+      } else {
+        node.material = new THREE.MeshStandardMaterial({ color: 0x8eabc9, metalness: 0.2, roughness: 0.45 });
+      }
+      node.castShadow = true;
+      node.receiveShadow = true;
+    });
+    const bounds = new THREE.Box3().setFromObject(object);
+    if (!bounds.isEmpty()) {
+      const center = bounds.getCenter(new THREE.Vector3());
+      object.position.sub(center);
+      object.position.y += Math.max(0.5, (bounds.max.y - bounds.min.y) / 2);
+    }
+    scene.add(object);
+    const id = nextId++;
+    const baseName = file.name.replace(/\\.[^.]+$/, "");
+    models.push({ id, name: baseName + " " + id, type: extension.toUpperCase(), shape: null, object });
+    selectModel(id);
+    notify("Imported " + file.name + " into the workspace.");
+  } catch (error) {
+    console.error("Model import failed:", error);
+    notify("Import failed: " + (error instanceof Error ? error.message : String(error)));
+  } finally {
+    importInput.value = "";
+  }
 });
 
 exportButton.addEventListener("click", async () => {
