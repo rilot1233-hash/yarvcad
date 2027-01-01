@@ -14,3 +14,12 @@
 .liquid-button:disabled{opacity:.35;cursor:not-allowed}
 .freeze-button{border-color:#4a6d91;background:#17263b;color:#b9d7ff}
 .liquid-help{margin-top:8px;color:#647b94;font-size:9px;line-height:1.55}
+
+/* Crystal and 90-shape library */
+.shape-search{margin-top:6px}
+.shape-library{display:grid;grid-template-columns:1fr 1fr;gap:5px;max-height:210px;overflow:auto;margin-top:7px;padding-right:3px}
+.library-shape{min-height:37px;text-align:left;padding:7px;border:1px solid #253448;border-radius:5px;background:#111c2a;color:#b9cce1;font-size:9px}
+.library-shape:hover{border-color:#4b9ce8;background:#14263a;color:#eff7ff}
+.library-empty{grid-column:1/-1;color:#71859e;font-size:9px;padding:8px}
+.crystal-label{margin-top:15px}
+.crystal-freeze-button{border-color:#8a6db5;background:#241b36;color:#ddc7ff}
