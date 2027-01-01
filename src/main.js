@@ -1050,7 +1050,12 @@ async function startKernel() {
       // Load the very large CAD engine only when the user first creates a true solid.
       // This lets the 3D workspace and liquid lab start immediately on lower-memory devices.
       const { default: initOpenCascade } = await import("opencascade.js");
-      oc = await initOpenCascade();
+      // Never leave the workspace covered forever if WebAssembly initialization stalls.
+      // The user can still open the Load menu and switch to a lightweight profile.
+      const timeout = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error("OpenCascade took longer than 60 seconds to initialize. Switch to Offline / lightweight mode, or try again later.")), 60000);
+      });
+      oc = await Promise.race([initOpenCascade(), timeout]);
 
       statusLabel.textContent = "OpenCascade ready";
       document.querySelector(".status-dot").classList.add("ready");
