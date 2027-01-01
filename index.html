@@ -63,7 +63,42 @@
           <div id="viewport" class="viewport"><div class="viewport-overlay"><span class="axis-x">X</span><span class="axis-y">Y</span><span class="axis-z">Z</span></div><div id="loading-screen" class="loading-screen hidden"><div class="loader-ring"></div><b>Initializing CAD kernel</b><span>Loading OpenCascade WebAssembly…</span></div></div>
           <div class="viewport-bottom"><span id="selection-label">No object selected</span><span>Right-drag: pan · Scroll: zoom · Left-drag: orbit</span></div>
         </section>
-        <aside class="properties-panel"><div class="panel-heading"><span>PROPERTIES</span><span class="tiny-count">INSPECTOR</span></div><div id="properties-content" class="properties-content"><div class="property-empty"><span>⌗</span><b>Nothing selected</b><small>Create a solid to inspect its properties.</small></div></div><div class="kernel-card"><div class="kernel-card-title"><span class="status-dot"></span> GEOMETRY KERNEL</div><b>OpenCascade.js</b><small>Browser-based solid modeling via WebAssembly.</small></div></aside>
+        <aside class="properties-panel">
+          <div class="side-tabs"><button class="side-tab active" data-side-tab="properties">Properties</button><button class="side-tab" data-side-tab="sculpt">Sculpt</button></div>
+          <section id="properties-pane" class="side-pane">
+            <div class="panel-heading"><span>PROPERTIES</span><span class="tiny-count">INSPECTOR</span></div>
+            <div id="properties-content" class="properties-content"><div class="property-empty"><span>⌗</span><b>Nothing selected</b><small>Create a solid to inspect its properties.</small></div></div>
+          </section>
+          <section id="sculpt-pane" class="side-pane" hidden>
+            <div class="panel-heading"><span>SCULPT TOOLS</span><span class="tiny-count">MESH EDIT</span></div>
+            <p class="sculpt-hint">Select an imported or mesh-based object, then choose a brush.</p>
+            <div class="sculpt-tool-grid">
+              <button class="sculpt-tool active" data-sculpt-tool="grab"><span>✥</span>Grab</button>
+              <button class="sculpt-tool" data-sculpt-tool="draw"><span>✎</span>Draw</button>
+              <button class="sculpt-tool" data-sculpt-tool="inflate"><span>◉</span>Inflate</button>
+              <button class="sculpt-tool" data-sculpt-tool="smooth"><span>≈</span>Smooth</button>
+              <button class="sculpt-tool" data-sculpt-tool="flatten"><span>▰</span>Flatten</button>
+              <button class="sculpt-tool" data-sculpt-tool="pinch"><span>◇</span>Pinch</button>
+              <button class="sculpt-tool" data-sculpt-tool="crease"><span>⌁</span>Crease</button>
+              <button class="sculpt-tool" data-sculpt-tool="twist"><span>↻</span>Twist</button>
+            </div>
+            <div class="sculpt-control">
+              <label for="brush-size">BRUSH RADIUS <output id="brush-size-value">1.0</output></label>
+              <input id="brush-size" type="range" min="0.1" max="8" step="0.1" value="1">
+            </div>
+            <div class="sculpt-control">
+              <label for="brush-strength">BRUSH STRENGTH <output id="brush-strength-value">35%</output></label>
+              <input id="brush-strength" type="range" min="1" max="100" step="1" value="35">
+            </div>
+            <div class="sculpt-section-title">SYMMETRY</div>
+            <div class="symmetry-row">
+              <label><input type="checkbox" id="symmetry-x"> X</label>
+              <label><input type="checkbox" id="symmetry-y"> Y</label>
+              <label><input type="checkbox" id="symmetry-z"> Z</label>
+            </div>
+            <div class="sculpt-note" id="sculpt-status">Grab brush selected · sculpt deformation is the next step.</div>
+          </section>
+          <div class="kernel-card"><div class="kernel-card-title"><span class="status-dot"></span> GEOMETRY KERNEL</div><b>OpenCascade.js</b><small>Browser-based solid modeling via WebAssembly.</small></div></aside>
       </main>
       <div id="load-screen" class="load-screen">
         <div class="load-dialog">
