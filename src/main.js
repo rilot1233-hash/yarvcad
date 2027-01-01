@@ -110,7 +110,7 @@ for (const kind of Object.keys(liquidMaterials)) {
     side: THREE.DoubleSide
   });
   const surface = new MarchingCubes(44, material, false, false, 90000);
-  surface.isolation = 80;
+  surface.isolation = 1.0; // Match the small, real-world-sized liquid droplets.
   surface.position.set(liquidDomain.minX, liquidDomain.minY, liquidDomain.minZ);
   surface.scale.set(liquidDomain.width, liquidDomain.height, liquidDomain.depth);
   surface.frustumCulled = false;
