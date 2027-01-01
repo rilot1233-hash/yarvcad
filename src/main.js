@@ -17,6 +17,19 @@ const loadScreen = document.querySelector("#load-screen");
 const loadButton = document.querySelector("#load-button");
 const appRoot = document.querySelector("#app");
 
+// Bind the load chooser before initializing the 3D engine so startup choices
+// remain responsive even if a graphics subsystem fails during initialization.
+document.addEventListener("click", (event) => {
+  const choice = event.target.closest("[data-load]");
+  if (choice) {
+    event.preventDefault();
+    applyLoadMode(choice.dataset.load);
+  }
+});
+const earlyLoadButton = document.querySelector("#load-button");
+if (earlyLoadButton) earlyLoadButton.addEventListener("click", () => loadScreen.classList.remove("hidden"));
+
+
 let oc = null;
 let kernelPromise = null;
 let selectedId = null;
@@ -1034,9 +1047,5 @@ function applyLoadMode(mode) {
     notify("Lightweight mode loaded without OpenCascade.");
   }
 }
-document.querySelectorAll("[data-load]").forEach((button) => {
-  button.addEventListener("click", () => applyLoadMode(button.dataset.load));
-});
-loadButton.addEventListener("click", () => loadScreen.classList.remove("hidden"));
 statusLabel.textContent = "Choose a load profile";
 loadingScreen.classList.add("hidden");
