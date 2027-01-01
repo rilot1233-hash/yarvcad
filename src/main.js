@@ -68,6 +68,18 @@ let sculptingItem = null;
 let sculptPointerId = null;
 let nextId = 1;
 const models = [];
+const undoStack = [], redoStack = [];
+let snapEnabled = true, snapStep = 0.5, restoringHistory = false;
+function historyCopy() { return models.map(item => ({id:item.id,name:item.name,type:item.type,locked:!!item.locked,object:item.object.clone(true)})); }
+function saveHistory() { if(restoringHistory)return; undoStack.push(historyCopy()); if(undoStack.length>40)undoStack.shift(); redoStack.length=0; updateHistoryButtons(); }
+function updateHistoryButtons() { document.querySelector("#undo-button").disabled=!undoStack.length; document.querySelector("#redo-button").disabled=!redoStack.length; }
+function restoreHistory(state) { restoringHistory=true; models.forEach(item=>scene.remove(item.object)); models.length=0; state.forEach(saved=>{const item={...saved,object:saved.object.clone(true)};scene.add(item.object);models.push(item);}); selectedIds.clear();selectedId=null;restoringHistory=false;refreshSelectionUI();updateHistoryButtons(); }
+function undo() { if(!undoStack.length)return;redoStack.push(historyCopy());restoreHistory(undoStack.pop());notify("Undo."); }
+function redo() { if(!redoStack.length)return;undoStack.push(historyCopy());restoreHistory(redoStack.pop());notify("Redo."); }
+function snapValue(v) { return snapEnabled?Math.round(v/snapStep)*snapStep:v; }
+function setObjectColor(item,color) { item.object.traverse(n=>{if(!n.isMesh)return;const set=m=>{if(m.color)m.color.set(color);};if(Array.isArray(n.material))n.material.forEach(set);else if(n.material)set(n.material);}); }
+function duplicateSelected() { const originals=models.filter(x=>selectedIds.has(x.id));if(!originals.length)return;saveHistory();const ids=[];originals.forEach(item=>{const object=item.object.clone(true);object.position.x+=snapStep*2;object.position.z+=snapStep*2;scene.add(object);const id=nextId++;models.push({...item,id,name:item.name+" copy",object,shape:null});ids.push(id);});selectedIds.clear();ids.forEach(id=>selectedIds.add(id));selectedId=ids[ids.length-1];refreshSelectionUI();notify("Duplicated "+ids.length+" object(s).");}
+
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#0b111b");
@@ -570,6 +582,8 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
       sculptAtPointer(event);
       return;
     }
+    if (hitItem.locked) { notify("Object locked. Unlock it in Properties first."); return; }
+    saveHistory();
     draggingItem = hitItem;
     dragPlane.constant = -hitItem.object.position.y;
     dragStartY = hitItem.object.position.y;
@@ -602,10 +616,10 @@ renderer.domElement.addEventListener("pointermove", (event) => {
   const p = canvasPoint(event);
   pointer.set((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
-  if (event.shiftKey) draggingItem.object.position.y = Math.max(0, dragStartY + (dragStartClientY-event.clientY)*0.035);
+  if (event.shiftKey) draggingItem.object.position.y = Math.max(0, snapValue(dragStartY + (dragStartClientY-event.clientY)*0.035));
   else if (raycaster.ray.intersectPlane(dragPlane, dragPoint)) {
-    draggingItem.object.position.x = dragPoint.x-dragOffset.x;
-    draggingItem.object.position.z = dragPoint.z-dragOffset.z;
+    draggingItem.object.position.x = snapValue(dragPoint.x-dragOffset.x);
+    draggingItem.object.position.z = snapValue(dragPoint.z-dragOffset.z);
   }
   for (const axis of ["x","y","z"]) {
     const field = propertiesContent.querySelector(`[data-transform="${axis}"]`);
@@ -769,16 +783,20 @@ function selectModel(id) {
   refreshTree();
 }
 function deleteSelectedModels() {
+  if(!selectedIds.size)return;
+  saveHistory();
   for (let i=models.length-1;i>=0;i--) if (selectedIds.has(models[i].id)) { scene.remove(models[i].object); models.splice(i,1); }
   selectedIds.clear(); selectedId=null; refreshSelectionUI(); notify("Selected objects deleted.");
 }
 function removeModel(id) {
   const index=models.findIndex(item=>item.id===id); if(index<0)return;
+  saveHistory();
   scene.remove(models[index].object); models.splice(index,1); selectedIds.delete(id);
   selectedId=selectedIds.size?[...selectedIds].at(-1):null; refreshSelectionUI(); notify("Solid removed from the scene.");
 }
 async function createSolid(type) {
   try {
+    saveHistory();
     if (!oc) await startKernel();
     const shape = addShapeToKernel(type);
     const blob = exportShapeAsGlb(shape);
@@ -846,6 +864,7 @@ function renderShapeLibrary(filter = "") {
 document.querySelector("#shape-search").addEventListener("input", (event) => renderShapeLibrary(event.target.value));
 renderShapeLibrary();
 function createLibraryShape(name) {
+  saveHistory();
   const round = (radius, height, segments = 16) => new THREE.CylinderGeometry(radius, radius, height, segments);
   const geometryFactories = {
     "Cube": () => new THREE.BoxGeometry(2,2,2),
@@ -946,6 +965,7 @@ function createLibraryShape(name) {
   object.castShadow = true;
   object.receiveShadow = true;
   object.position.set((Math.random()-0.5)*2, 1, (Math.random()-0.5)*2);
+  saveHistory();
   scene.add(object);
   const id = nextId++;
   models.push({ id, name: `${name} ${id}`, type: "MESH", shape: null, object });
@@ -956,24 +976,22 @@ function createLibraryShape(name) {
 document.addEventListener("keydown", (event) => {
   const tag = event.target?.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA" || event.target?.isContentEditable) return;
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") { event.preventDefault(); undo();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") { event.preventDefault(); redo();
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
     event.preventDefault(); selectedIds.clear(); for (const item of models) selectedIds.add(item.id);
     selectedId=models.length?models[models.length-1].id:null; refreshSelectionUI();
   } else if (event.key === "Delete" || event.key === "Backspace") {
     if (selectedIds.size) { event.preventDefault(); deleteSelectedModels(); }
-  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") {
-    event.preventDefault();
-    const originals=models.filter(item=>selectedIds.has(item.id));
-    const copies=[];
-    for(const item of originals) {
-      const object=item.object.clone(true); object.position.x+=0.8; object.position.z+=0.8; scene.add(object);
-      const id=nextId++; const copy={...item,id,name:item.name.replace(/\\s+\\d+$/, "")+` ${id}`,object,shape:null};
-      models.push(copy); copies.push(id);
-    }
-    selectedIds.clear(); copies.forEach(id=>selectedIds.add(id)); selectedId=copies.at(-1)??null; refreshSelectionUI();
-    if(copies.length) notify(`Duplicated ${copies.length} object(s).`);
+  } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "d") { event.preventDefault(); duplicateSelected();
   }
 });
+document.querySelector("#undo-button").addEventListener("click",undo);
+document.querySelector("#redo-button").addEventListener("click",redo);
+document.querySelector("#duplicate-button").addEventListener("click",duplicateSelected);
+document.querySelector("#snap-toggle").addEventListener("change",e=>{snapEnabled=e.target.checked;notify(snapEnabled?"Snapping on":"Snapping off");});
+document.querySelector("#snap-size").addEventListener("change",e=>{snapStep=Number(e.target.value)||0.5;});
+updateHistoryButtons();
 document.querySelector("#reset-view").addEventListener("click", () => {
   camera.position.set(9, 8, 11);
   controls.target.set(0, 1, 0);
@@ -1048,6 +1066,7 @@ importInput.addEventListener("change", async () => {
     scene.add(object);
     const id = nextId++;
     const baseName = file.name.replace(/\\.[^.]+$/, "");
+    saveHistory();
     models.push({ id, name: baseName + " " + id, type: extension.toUpperCase(), shape: null, object });
     selectModel(id);
     notify("Imported " + file.name + " into the workspace.");
