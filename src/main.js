@@ -1192,6 +1192,8 @@ function circuitPinId(part, pin) { return part.id + ":" + pin; }
 function circuitPartPosition(part) { return { x: part.x, y: part.y }; }
 function renderCircuitBoard() {
   circuitBoard.querySelectorAll(".circuit-part-instance,.circuit-wire-layer").forEach((node) => node.remove());
+  const emptyMessage = circuitBoard.querySelector(".circuit-empty");
+  if (emptyMessage) emptyMessage.hidden = circuitParts.length > 0;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("class", "circuit-wire-layer");
   svg.setAttribute("width", "100%"); svg.setAttribute("height", "100%");
@@ -1228,6 +1230,15 @@ function renderCircuitBoard() {
       node.addEventListener("click", (event) => { event.stopPropagation(); connectCircuitPin(part.id, pin); });
       el.append(node);
     });
+    el.addEventListener("pointerdown", (event) => {
+      if (event.target.closest(".circuit-pin")) return;
+      event.preventDefault();
+      circuitSelected = part.id;
+      const startX = event.clientX, startY = event.clientY, originX = part.x, originY = part.y;
+      const move = (moveEvent) => { part.x = Math.max(12, Math.min(930, originX + moveEvent.clientX - startX)); part.y = Math.max(12, Math.min(580, originY + moveEvent.clientY - startY)); renderCircuitBoard(); };
+      const stop = () => { document.removeEventListener("pointermove", move); document.removeEventListener("pointerup", stop); renderCircuitInspector(); };
+      document.addEventListener("pointermove", move); document.addEventListener("pointerup", stop);
+    });
     el.addEventListener("click", () => { circuitSelected = part.id; renderCircuitBoard(); renderCircuitInspector(); });
     circuitBoard.append(el);
   }
@@ -1235,7 +1246,7 @@ function renderCircuitBoard() {
 function pinPoint(part, pin) {
   const info = circuitPartInfo[part.type];
   const index = info.pins.indexOf(pin);
-  const y = info.pins.length === 3 ? part.y + 29 + (index === 0 ? 13 : index === 1 ? 31 : 49) : part.y + 60;
+  const y = info.pins.length === 3 ? part.y + (index === 0 ? 24 : index === 1 ? 60 : 96) : part.y + 60;
   return { x: part.x + (index === 0 ? 0 : 150), y };
 }
 function addCircuitPart(type) {
