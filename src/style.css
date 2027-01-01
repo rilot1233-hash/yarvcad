@@ -46,3 +46,24 @@
 .load-note{display:block;margin-top:15px;color:#667d96;font-size:9px;line-height:1.5}
 [hidden]{display:none!important}
 @media(max-width:620px){.load-dialog{padding:19px}.load-dialog h1{font-size:21px}.load-options{grid-template-columns:1fr}.load-option{min-height:94px}.load-screen{inset:64px 0 0}}
+
+/* Properties / sculpt side panel */
+.side-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:3px;border:1px solid #202e3e;border-radius:7px;background:#0a111a;margin-bottom:18px}
+.side-tab{border:0;border-radius:5px;padding:8px;background:transparent;color:#8296ad;font-size:10px;font-weight:750}
+.side-tab.active{background:#19314a;color:#d9edff;box-shadow:inset 0 0 0 1px #315d83}
+.side-pane{min-height:0;display:flex;flex-direction:column;flex:1}
+.side-pane[hidden]{display:none}
+.sculpt-hint{font-size:9px;line-height:1.6;color:#7489a2;margin:9px 0 14px}
+.sculpt-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.sculpt-tool{display:flex;align-items:center;gap:8px;padding:9px 8px;border:1px solid #26384d;border-radius:5px;background:#111c29;color:#aebfd3;font-size:10px;text-align:left}
+.sculpt-tool span{width:17px;text-align:center;color:#7dbdff;font-size:14px}
+.sculpt-tool:hover,.sculpt-tool.active{border-color:#438dc8;background:#152b40;color:#e4f3ff}
+.sculpt-control{margin-top:18px}
+.sculpt-control label{display:flex;justify-content:space-between;align-items:center;color:#8297ae;font-size:9px;letter-spacing:.1em}
+.sculpt-control output{color:#b9dcff;font-size:10px;letter-spacing:0;font-variant-numeric:tabular-nums}
+.sculpt-control input{width:100%;margin:12px 0 0;accent-color:#55a9f2}
+.sculpt-section-title{margin-top:22px;color:#8297ae;font-size:9px;letter-spacing:.12em}
+.symmetry-row{display:flex;gap:17px;margin-top:11px}
+.symmetry-row label{display:flex;align-items:center;gap:5px;color:#b4c4d7;font-size:10px}
+.symmetry-row input{accent-color:#55a9f2}
+.sculpt-note{margin-top:18px;padding:10px;border:1px solid #26384b;border-radius:5px;background:#101a27;color:#7890aa;font-size:9px;line-height:1.6}
