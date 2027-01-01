@@ -121,15 +121,15 @@ let pourSurfaceNormal = new THREE.Vector3(0, 1, 0);
 let pourAccumulator = 0;
 const liquidMaterials = {
   water: { color: 0x77d9ff, opacity: 0.82, roughness: 0.045, metalness: 0.02, radius: 0.11, spread: 1.65, viscosity: 0.08, glow: 0x061c2a, speed: 1.65, surfaceTension: 0.42 },
-  lava: { color: 0xff4b12, opacity: 1, roughness: 0.24, metalness: 0.02, radius: 0.16, spread: 0.42, viscosity: 0.9, glow: 0xff2600, speed: 0.28, surfaceTension: 0.9 },
+  lava: { color: 0xff4b12, opacity: 1, roughness: 0.24, metalness: 0.02, radius: 0.16, spread: 0.75, viscosity: 0.7, glow: 0xff2600, speed: 0.75, surfaceTension: 0.9 },
   oil: { color: 0x26364e, opacity: 0.96, roughness: 0.035, metalness: 0.42, radius: 0.13, spread: 0.62, viscosity: 0.72, glow: 0x000000, speed: 0.52, surfaceTension: 0.72 },
-  bismuth: { color: 0xc8a4ff, opacity: 1, roughness: 0.2, metalness: 0.82, radius: 0.15, spread: 0.25, viscosity: 0.94, glow: 0x32134d, speed: 0.18, surfaceTension: 0.94 },
-  quartz: { color: 0xb9e9ef, opacity: 0.72, roughness: 0.12, metalness: 0.08, radius: 0.13, spread: 0.16, viscosity: 0.98, glow: 0x1c5964, speed: 0.1, surfaceTension: 0.98 },
-  copper: { color: 0xb86a3b, opacity: 1, roughness: 0.22, metalness: 0.9, radius: 0.15, spread: 0.22, viscosity: 0.95, glow: 0x4d1808, speed: 0.16, surfaceTension: 0.95 },
-  silver: { color: 0xc7d2dc, opacity: 1, roughness: 0.12, metalness: 0.98, radius: 0.14, spread: 0.2, viscosity: 0.96, glow: 0x273545, speed: 0.14, surfaceTension: 0.96 },
-  gold: { color: 0xffc94b, opacity: 1, roughness: 0.17, metalness: 0.96, radius: 0.15, spread: 0.19, viscosity: 0.96, glow: 0x583500, speed: 0.13, surfaceTension: 0.96 },
-  zinc: { color: 0xaeb9c7, opacity: 1, roughness: 0.25, metalness: 0.86, radius: 0.14, spread: 0.24, viscosity: 0.93, glow: 0x26313e, speed: 0.16, surfaceTension: 0.94 },
-  titanium: { color: 0x8799ad, opacity: 1, roughness: 0.28, metalness: 0.9, radius: 0.15, spread: 0.16, viscosity: 0.98, glow: 0x192c42, speed: 0.1, surfaceTension: 0.98 }
+  bismuth: { color: 0xc8a4ff, opacity: 1, roughness: 0.2, metalness: 0.82, radius: 0.15, spread: 0.62, viscosity: 0.78, glow: 0x32134d, speed: 0.62, surfaceTension: 0.94 },
+  quartz: { color: 0xb9e9ef, opacity: 0.72, roughness: 0.12, metalness: 0.08, radius: 0.13, spread: 0.48, viscosity: 0.84, glow: 0x1c5964, speed: 0.46, surfaceTension: 0.98 },
+  copper: { color: 0xb86a3b, opacity: 1, roughness: 0.22, metalness: 0.9, radius: 0.15, spread: 0.58, viscosity: 0.78, glow: 0x4d1808, speed: 0.6, surfaceTension: 0.95 },
+  silver: { color: 0xc7d2dc, opacity: 1, roughness: 0.12, metalness: 0.98, radius: 0.14, spread: 0.55, viscosity: 0.76, glow: 0x273545, speed: 0.58, surfaceTension: 0.96 },
+  gold: { color: 0xffc94b, opacity: 1, roughness: 0.17, metalness: 0.96, radius: 0.15, spread: 0.54, viscosity: 0.76, glow: 0x583500, speed: 0.56, surfaceTension: 0.96 },
+  zinc: { color: 0xaeb9c7, opacity: 1, roughness: 0.25, metalness: 0.86, radius: 0.14, spread: 0.58, viscosity: 0.78, glow: 0x26313e, speed: 0.6, surfaceTension: 0.94 },
+  titanium: { color: 0x8799ad, opacity: 1, roughness: 0.28, metalness: 0.9, radius: 0.15, spread: 0.5, viscosity: 0.84, glow: 0x192c42, speed: 0.48, surfaceTension: 0.98 }
 };
 const crystalClusters = [];
 let crystalsFrozen = false;
@@ -299,6 +299,7 @@ function updateLiquidSimulation(delta) {
       drop.velocity.x += (Math.random() - 0.5) * cfg.spread * delta * 2.1;
       drop.velocity.z += (Math.random() - 0.5) * cfg.spread * delta * 2.1;
       drop.velocity.multiplyScalar(Math.max(0, 1 - cfg.viscosity * delta * 1.25));
+      pos.addScaledVector(drop.velocity, delta * cfg.speed);
       const pulse = 1 + Math.sin(drop.age * (drop.kind === "water" ? 4.2 : 1.7) + drop.seed) * 0.055;
       drop.mesh.scale.set(drop.radius * 1.12 * pulse, drop.radius * 0.58 * pulse, drop.radius * 1.12 * pulse);
       if (drop.velocity.length() < 0.12 && drop.age > 1.2 && Math.random() < delta * 0.35) {
