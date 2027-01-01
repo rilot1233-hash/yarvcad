@@ -122,7 +122,7 @@ let pourAccumulator = 0;
 const liquidMaterials = {
   water: { color: 0x77d9ff, opacity: 0.82, roughness: 0.045, metalness: 0.02, radius: 0.11, spread: 1.65, viscosity: 0.08, glow: 0x061c2a, speed: 1.65, surfaceTension: 0.42 },
   lava: { color: 0xff4b12, opacity: 1, roughness: 0.24, metalness: 0.02, radius: 0.16, spread: 0.75, viscosity: 0.7, glow: 0xff2600, speed: 0.75, surfaceTension: 0.9 },
-  oil: { color: 0x26364e, opacity: 0.96, roughness: 0.035, metalness: 0.42, radius: 0.13, spread: 0.62, viscosity: 0.72, glow: 0x000000, speed: 0.52, surfaceTension: 0.72 },
+  oil: { color: 0x26364e, opacity: 0.96, roughness: 0.035, metalness: 0.42, radius: 0.13, spread: 0.92, viscosity: 0.56, glow: 0x000000, speed: 0.68, surfaceTension: 0.48 },
   bismuth: { color: 0xc8a4ff, opacity: 1, roughness: 0.2, metalness: 0.82, radius: 0.15, spread: 0.62, viscosity: 0.78, glow: 0x32134d, speed: 0.62, surfaceTension: 0.94 },
   quartz: { color: 0xb9e9ef, opacity: 0.72, roughness: 0.12, metalness: 0.08, radius: 0.13, spread: 0.48, viscosity: 0.84, glow: 0x1c5964, speed: 0.46, surfaceTension: 0.98 },
   copper: { color: 0xb86a3b, opacity: 1, roughness: 0.22, metalness: 0.9, radius: 0.15, spread: 0.58, viscosity: 0.78, glow: 0x4d1808, speed: 0.6, surfaceTension: 0.95 },
@@ -268,8 +268,12 @@ function mergeNearbyDrops() {
         const v1 = Math.pow(drop.radius, 3), v2 = Math.pow(other.radius, 3), total = v1 + v2;
         p.multiplyScalar(v1 / total).addScaledVector(other.mesh.position, v2 / total);
         drop.velocity.multiplyScalar(v1 / total).addScaledVector(other.velocity, v2 / total);
-        drop.radius = Math.min(0.34, Math.cbrt(total));
+        drop.radius = Math.min(1.5, Math.cbrt(total));
         drop.age = Math.max(drop.age, other.age);
+        const isMetalBlob = ["bismuth","copper","silver","gold","zinc","titanium"].includes(drop.kind);
+        const puddleFlattening = drop.grounded || isMetalBlob ? 0.48 : 0.72;
+        const oilLobe = drop.kind === "oil" ? 1 + Math.sin(drop.seed * 7.1 + drop.age * 0.7) * 0.22 : 1;
+        drop.mesh.scale.set(drop.radius * (isMetalBlob ? 1.34 : oilLobe), drop.radius * puddleFlattening, drop.radius * (isMetalBlob ? 1.34 : (2 - oilLobe)));
         removed.add(other);
       }
     }
@@ -298,13 +302,16 @@ function updateLiquidSimulation(delta) {
       const tangentGravity = gravity.clone().addScaledVector(drop.normal, -gravity.dot(drop.normal));
       drop.velocity.addScaledVector(tangentGravity, delta * (1 - cfg.viscosity) * 2.6);
       const isMetal = ["bismuth","copper","silver","gold","zinc","titanium"].includes(drop.kind);
-      const drift = isMetal ? 0.18 : 0.42;
-      drop.velocity.x += (Math.random() - 0.5) * cfg.spread * delta * drift;
-      drop.velocity.z += (Math.random() - 0.5) * cfg.spread * delta * drift;
-      drop.velocity.multiplyScalar(Math.max(0, 1 - cfg.viscosity * delta * (isMetal ? 2.8 : 2.0)));
-      pos.addScaledVector(drop.velocity, delta * cfg.speed * (isMetal ? 0.42 : 0.62));
+      const isOil = drop.kind === "oil";
+      const drift = isMetal ? 0.18 : (isOil ? 1.15 : 0.42);
+      const irregular = isOil ? 0.45 + 0.55 * Math.abs(Math.sin(drop.seed * 13.7 + drop.age * 0.43)) : 1;
+      drop.velocity.x += (Math.random() - 0.5) * cfg.spread * delta * drift * irregular;
+      drop.velocity.z += (Math.random() - 0.5) * cfg.spread * delta * drift * (isOil ? 1.5 - irregular * 0.35 : irregular);
+      drop.velocity.multiplyScalar(Math.max(0, 1 - cfg.viscosity * delta * (isMetal ? 2.8 : (isOil ? 0.9 : 2.0))));
+      pos.addScaledVector(drop.velocity, delta * cfg.speed * (isMetal ? 0.42 : (isOil ? 0.88 : 0.62)));
       const pulse = 1 + Math.sin(drop.age * (drop.kind === "water" ? 2.2 : 0.9) + drop.seed) * 0.025;
-      drop.mesh.scale.set(drop.radius * (isMetal ? 1.3 : 1.2) * pulse, drop.radius * (isMetal ? 0.48 : 0.52) * pulse, drop.radius * (isMetal ? 1.3 : 1.2) * pulse);
+      const oilLobe = isOil ? 1 + Math.sin(drop.seed * 7.1 + drop.age * 0.7) * 0.28 : 1;
+      drop.mesh.scale.set(drop.radius * (isMetal ? 1.3 : (isOil ? 1.3 * oilLobe : 1.2)) * pulse, drop.radius * (isMetal ? 0.48 : 0.52) * pulse, drop.radius * (isMetal ? 1.3 : (isOil ? 1.3 * (2 - oilLobe) : 1.2)) * pulse);
       if (!isMetal && drop.velocity.length() < 0.08 && drop.age > 1.2 && Math.random() < delta * 0.08) {
         drop.velocity.y = 0.35 + Math.random() * 0.35;
         drop.grounded = false;
