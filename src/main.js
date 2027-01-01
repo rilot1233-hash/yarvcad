@@ -107,7 +107,11 @@ for (const kind of Object.keys(liquidMaterials)) {
   });
   const surface = new MarchingCubes(44, material, false, false, 90000);
   surface.isolation = 1.0; // Match the small, real-world-sized liquid droplets.
-  surface.position.set(liquidDomain.minX, liquidDomain.minY, liquidDomain.minZ);
+  surface.position.set(
+    liquidDomain.minX + liquidDomain.width / 2,
+    liquidDomain.minY + liquidDomain.height / 2,
+    liquidDomain.minZ + liquidDomain.depth / 2
+  );
   surface.scale.set(liquidDomain.width, liquidDomain.height, liquidDomain.depth);
   surface.frustumCulled = false;
   surface.visible = false;
@@ -627,7 +631,7 @@ function renderLoop() {
   }
   document.querySelector("#freeze-crystals-button").disabled = !crystalClusters.some((item) => item.userData.growing);
   liquidSurfaceTimer += delta;
-  if (liquidSurfaceTimer >= 0.085 && liquidDrops.some((drop) => !drop.frozen)) {
+  if (liquidSurfaceTimer >= 0.085 && liquidDrops.length > 0) {
     updateLiquidSurfaces();
     liquidSurfaceTimer = 0;
   }
