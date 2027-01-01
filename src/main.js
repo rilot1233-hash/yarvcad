@@ -13,6 +13,9 @@ const modelCount = document.querySelector("#model-count");
 const propertiesContent = document.querySelector("#properties-content");
 const exportButton = document.querySelector("#export-button");
 const toast = document.querySelector("#toast");
+const loadScreen = document.querySelector("#load-screen");
+const loadButton = document.querySelector("#load-button");
+const appRoot = document.querySelector("#app");
 
 let oc = null;
 let kernelPromise = null;
@@ -938,8 +941,37 @@ async function startKernel() {
   return kernelPromise;
 }
 
-// Start the lightweight 3D workspace immediately. OpenCascade is loaded on demand
-// when the user chooses Box or Sphere, avoiding a long blank startup on Chromebooks.
-statusLabel.textContent = "Ready · CAD kernel loads when needed";
-document.querySelectorAll("[data-shape]").forEach((button) => (button.disabled = false));
+// The startup chooser keeps heavy systems off until the user selects a load profile.
+function applyLoadMode(mode) {
+  appRoot.dataset.loadMode = mode;
+  loadScreen.classList.add("hidden");
+  document.querySelector("#geometry-tools").hidden = mode === "liquid";
+  document.querySelector("#liquid-tools").hidden = mode === "shape";
+  document.querySelector("#shape-tools").hidden = mode === "liquid";
+  const trueSolids = document.querySelectorAll("[data-shape]");
+  const useKernel = mode === "full";
+  trueSolids.forEach((button) => { button.disabled = !useKernel; });
+  exportButton.disabled = !useKernel;
+  if (mode === "full") {
+    statusLabel.textContent = "Full load · starting CAD kernel…";
+    startKernel().catch(() => {});
+  } else if (mode === "liquid") {
+    statusLabel.textContent = "Liquid Lab loaded · CAD engine off";
+    notify("Liquid-only mode loaded.");
+  } else if (mode === "shape") {
+    statusLabel.textContent = "Shape tools loaded · kernel on demand";
+    trueSolids.forEach((button) => { button.disabled = false; });
+    notify("Shape mode loaded. True solids initialize the CAD kernel when selected.");
+  } else {
+    statusLabel.textContent = "Offline / lightweight · local tools";
+    trueSolids.forEach((button) => { button.disabled = true; });
+    exportButton.disabled = false;
+    notify("Lightweight mode loaded without OpenCascade.");
+  }
+}
+document.querySelectorAll("[data-load]").forEach((button) => {
+  button.addEventListener("click", () => applyLoadMode(button.dataset.load));
+});
+loadButton.addEventListener("click", () => loadScreen.classList.remove("hidden"));
+statusLabel.textContent = "Choose a load profile";
 loadingScreen.classList.add("hidden");
