@@ -318,12 +318,40 @@ function buildCrystal(kind, position) {
 }
 function growCrystalsFromFrozenLiquid() {
   const crystalKinds = new Set(Object.keys(crystalColors));
-  for (const drop of liquidDrops) {
-    if (!drop.frozen || !crystalKinds.has(drop.kind) || drop.crystalMade) continue;
-    drop.crystalMade = true;
-    if (Math.random() < 0.48) buildCrystal(drop.kind, drop.mesh.position.clone());
+  let started = 0;
+  for (const kind of crystalKinds) {
+    const pending = liquidDrops.filter((drop) => drop.frozen && drop.kind === kind && !drop.crystalMade);
+    if (!pending.length) continue;
+
+    // Every frozen crystal-forming material nucleates; no random chance can leave a pour crystal-free.
+    for (const drop of pending) drop.crystalMade = true;
+    crystalsFrozen = false;
+
+    // Seed a spread of nuclei across the frozen pour instead of stacking every crystal at one point.
+    const spacing = kind === "quartz" ? 0.48 : 0.38;
+    const seeds = [];
+    for (const drop of pending) {
+      const point = drop.mesh.position.clone();
+      if (seeds.every((seed) => seed.distanceTo(point) > spacing)) seeds.push(point);
+      if (seeds.length >= 72) break;
+    }
+    if (!seeds.length) seeds.push(pending[0].mesh.position.clone());
+
+    // Small pours get at least one crystal; larger pours form a field of crystals.
+    const desired = Math.min(72, Math.max(1, Math.ceil(pending.length / 4)));
+    while (seeds.length > desired) seeds.pop();
+    for (let i = 0; i < desired; i++) {
+      const seed = seeds[i % seeds.length].clone();
+      if (i >= seeds.length) {
+        seed.x += (Math.random() - 0.5) * spacing * 1.4;
+        seed.z += (Math.random() - 0.5) * spacing * 1.4;
+      }
+      buildCrystal(kind, seed);
+      started++;
+    }
   }
   document.querySelector("#freeze-crystals-button").disabled = !crystalClusters.some((item) => item.userData.growing);
+  if (started) notify(`Crystallization started: ${started} new ${started === 1 ? "crystal" : "crystal formations"}.`);
 }
 function freezeLiquids() {
   const count = liquidDrops.filter((drop) => !drop.frozen).length;
@@ -342,8 +370,9 @@ document.querySelector("#freeze-crystals-button").addEventListener("click", () =
   for (const crystal of crystalClusters) {
     if (crystal.userData.growing) { crystal.userData.growing = false; count++; }
   }
+  crystalsFrozen = true;
   document.querySelector("#freeze-crystals-button").disabled = true;
-  notify(count ? `Locked ${count} crystal formations in place.` : "No growing crystals to freeze.");
+  notify(count ? `Locked ${count} crystal formations exactly where they are.` : "No growing crystals to freeze.");
 });
 document.querySelector("#pour-button").addEventListener("click", () => setPouring(!pouring));
 document.querySelector("#freeze-button").addEventListener("click", freezeLiquids);
