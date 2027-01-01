@@ -64,9 +64,8 @@ let oc = null;
 let kernelPromise = null;
 let selectedId = null;
 const selectedIds = new Set();
-let selectionBox = null;
-let selectionStart = null;
-let selectionAdditive = false;
+let sculptingItem = null;
+let sculptPointerId = null;
 let nextId = 1;
 const models = [];
 
@@ -486,6 +485,46 @@ function ensureSelectionBox() {
   viewport.append(selectionBox);
   return selectionBox;
 }
+
+function sculptAtPointer(event) {
+  if (!sculptingItem) return;
+  const p = canvasPoint(event);
+  pointer.set((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const mesh = sculptingItem.mesh;
+  const hits = raycaster.intersectObject(mesh, false);
+  if (!hits.length || !mesh.geometry?.attributes?.position) return;
+  const geometry = mesh.geometry;
+  mesh.updateMatrixWorld(true);
+  const positions = geometry.attributes.position;
+  const center = mesh.worldToLocal(hits[0].point.clone());
+  const scale = mesh.getWorldScale(new THREE.Vector3());
+  const radius = sculptState.radius / Math.max(scale.x, scale.y, scale.z, 0.0001);
+  const strength = sculptState.strength / 100 * 0.12;
+  const normal = hits[0].face?.normal?.clone() || new THREE.Vector3(0,1,0);
+  const axes = Object.entries(sculptState.symmetry).filter(([,on])=>on).map(([axis])=>axis);
+  const centers = [center];
+  for (const axis of axes) { const mirror=center.clone(); mirror[axis]*=-1; centers.push(mirror); }
+  for (let i=0;i<positions.count;i++) {
+    const vertex=new THREE.Vector3().fromBufferAttribute(positions,i);
+    let influence=0, activeCenter=center;
+    for (const c of centers) { const d=vertex.distanceTo(c); const w=d<radius?1-d/radius:0; if(w>influence){influence=w;activeCenter=c;} }
+    if(influence<=0)continue;
+    const falloff=influence*influence*(3-2*influence), amount=strength*falloff;
+    const direction=vertex.clone().sub(activeCenter).normalize();
+    switch(sculptState.tool) {
+      case "grab": vertex.addScaledVector(normal,amount*2.5); break;
+      case "draw": vertex.addScaledVector(normal,amount*2.2); break;
+      case "inflate": vertex.addScaledVector(direction,amount*2.2); break;
+      case "smooth": vertex.lerp(activeCenter,amount*0.18); break;
+      case "flatten": vertex.addScaledVector(normal,-normal.dot(vertex.clone().sub(activeCenter))*amount*0.8); break;
+      case "pinch": case "crease": vertex.addScaledVector(activeCenter.clone().sub(vertex).normalize(),amount*(sculptState.tool==="pinch"?1.8:1.4)); break;
+      case "twist": { const offset=vertex.clone().sub(activeCenter).applyAxisAngle(normal,amount*2.2); vertex.copy(activeCenter).add(offset); break; }
+    }
+    positions.setXYZ(i,vertex.x,vertex.y,vertex.z);
+  }
+  positions.needsUpdate=true; geometry.computeVertexNormals(); geometry.computeBoundingSphere();
+}
 renderer.domElement.addEventListener("pointerdown", (event) => {
   if (event.button !== 0) return;
   if (pouring) {
@@ -524,6 +563,13 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     }
     selectedId = hitItem.id;
     refreshSelectionUI();
+    if (!document.querySelector("#sculpt-pane").hidden && hits[0].object.isMesh && hits[0].object.geometry?.attributes?.position) {
+      sculptingItem = { ...hitItem, mesh: hits[0].object };
+      controls.enabled = false;
+      renderer.domElement.setPointerCapture(event.pointerId);
+      sculptAtPointer(event);
+      return;
+    }
     draggingItem = hitItem;
     dragPlane.constant = -hitItem.object.position.y;
     dragStartY = hitItem.object.position.y;
@@ -533,17 +579,10 @@ renderer.domElement.addEventListener("pointerdown", (event) => {
     renderer.domElement.setPointerCapture(event.pointerId);
     return;
   }
-  if (!event.shiftKey) selectedIds.clear();
-  selectedId = selectedIds.size ? [...selectedIds].at(-1) : null;
-  selectionStart = { x: p.x, y: p.y };
-  selectionAdditive = event.shiftKey;
-  const box = ensureSelectionBox();
-  box.style.display = "block";
-  box.style.left = `${p.x}px`; box.style.top = `${p.y}px`;
-  box.style.width = "0px"; box.style.height = "0px";
-  controls.enabled = false;
-  renderer.domElement.setPointerCapture(event.pointerId);
+  selectedIds.clear();
+  selectedId = null;
   refreshSelectionUI();
+  // Empty-space drags are handled by OrbitControls (left orbit, right pan).
 });
 renderer.domElement.addEventListener("pointermove", (event) => {
   if (activePour) {
@@ -558,13 +597,7 @@ renderer.domElement.addEventListener("pointermove", (event) => {
     if (pourPoint && lastPourPoint && pourPoint.distanceTo(lastPourPoint) > 0.55) { addLiquidAt(pourPoint, pourNormal); lastPourPoint.copy(pourPoint); }
     return;
   }
-  if (selectionStart) {
-    const p = canvasPoint(event), left = Math.min(selectionStart.x,p.x), top = Math.min(selectionStart.y,p.y);
-    const box = ensureSelectionBox();
-    box.style.left = `${left}px`; box.style.top = `${top}px`;
-    box.style.width = `${Math.abs(p.x-selectionStart.x)}px`; box.style.height = `${Math.abs(p.y-selectionStart.y)}px`;
-    return;
-  }
+  if (sculptingItem) { sculptAtPointer(event); return; }
   if (!draggingItem) return;
   const p = canvasPoint(event);
   pointer.set((p.x / p.width) * 2 - 1, -(p.y / p.height) * 2 + 1);
@@ -581,20 +614,7 @@ renderer.domElement.addEventListener("pointermove", (event) => {
 });
 function finishPointerAction() {
   if (activePour) { activePour=false; lastPourPoint=null; controls.enabled=true; return; }
-  if (selectionStart) {
-    const box = ensureSelectionBox(), left = parseFloat(box.style.left), top = parseFloat(box.style.top);
-    const width = parseFloat(box.style.width), height = parseFloat(box.style.height);
-    if (width > 5 || height > 5) {
-      const rect = renderer.domElement.getBoundingClientRect();
-      for (const item of models) {
-        const center = new THREE.Box3().setFromObject(item.object).getCenter(new THREE.Vector3()).project(camera);
-        const x = (center.x+1)*0.5*rect.width, y = (1-center.y)*0.5*rect.height;
-        if (x >= left && x <= left+width && y >= top && y <= top+height) selectedIds.add(item.id);
-      }
-    }
-    box.style.display="none"; selectionStart=null; selectedId=selectedIds.size?[...selectedIds].at(-1):null;
-    refreshSelectionUI(); controls.enabled=true; return;
-  }
+  if (sculptingItem) { sculptingItem=null; sculptPointerId=null; controls.enabled=true; return; }
   if (draggingItem) { draggingItem=null; controls.enabled=true; }
 }
 renderer.domElement.addEventListener("pointerup", finishPointerAction);
