@@ -57,8 +57,19 @@ let pourAccumulator = 0;
 const liquidMaterials = {
   water: { color: 0x77d9ff, opacity: 0.82, roughness: 0.045, metalness: 0.02, radius: 0.11, spread: 1.65, viscosity: 0.08, glow: 0x061c2a, speed: 1.65, surfaceTension: 0.42 },
   lava: { color: 0xff4b12, opacity: 1, roughness: 0.24, metalness: 0.02, radius: 0.16, spread: 0.42, viscosity: 0.9, glow: 0xff2600, speed: 0.28, surfaceTension: 0.9 },
-  oil: { color: 0x26364e, opacity: 0.96, roughness: 0.035, metalness: 0.42, radius: 0.13, spread: 0.62, viscosity: 0.72, glow: 0x000000, speed: 0.52, surfaceTension: 0.72 }
+  oil: { color: 0x26364e, opacity: 0.96, roughness: 0.035, metalness: 0.42, radius: 0.13, spread: 0.62, viscosity: 0.72, glow: 0x000000, speed: 0.52, surfaceTension: 0.72 },
+  bismuth: { color: 0xc8a4ff, opacity: 1, roughness: 0.2, metalness: 0.82, radius: 0.15, spread: 0.25, viscosity: 0.94, glow: 0x32134d, speed: 0.18, surfaceTension: 0.94 },
+  quartz: { color: 0xb9e9ef, opacity: 0.72, roughness: 0.12, metalness: 0.08, radius: 0.13, spread: 0.16, viscosity: 0.98, glow: 0x1c5964, speed: 0.1, surfaceTension: 0.98 },
+  copper: { color: 0xb86a3b, opacity: 1, roughness: 0.22, metalness: 0.9, radius: 0.15, spread: 0.22, viscosity: 0.95, glow: 0x4d1808, speed: 0.16, surfaceTension: 0.95 },
+  silver: { color: 0xc7d2dc, opacity: 1, roughness: 0.12, metalness: 0.98, radius: 0.14, spread: 0.2, viscosity: 0.96, glow: 0x273545, speed: 0.14, surfaceTension: 0.96 },
+  gold: { color: 0xffc94b, opacity: 1, roughness: 0.17, metalness: 0.96, radius: 0.15, spread: 0.19, viscosity: 0.96, glow: 0x583500, speed: 0.13, surfaceTension: 0.96 },
+  zinc: { color: 0xaeb9c7, opacity: 1, roughness: 0.25, metalness: 0.86, radius: 0.14, spread: 0.24, viscosity: 0.93, glow: 0x26313e, speed: 0.16, surfaceTension: 0.94 },
+  titanium: { color: 0x8799ad, opacity: 1, roughness: 0.28, metalness: 0.9, radius: 0.15, spread: 0.16, viscosity: 0.98, glow: 0x192c42, speed: 0.1, surfaceTension: 0.98 }
 };
+const crystalClusters = [];
+let crystalsFrozen = false;
+const crystalColors = { bismuth: 0xe4a5ff, quartz: 0xc8f4ff, copper: 0xc87849, silver: 0xe4edf5, gold: 0xffd35c, zinc: 0xc2d0df, titanium: 0x9fb5ca };
+
 const liquidDomain = { minX: -18, minY: -1, minZ: -18, width: 36, height: 18, depth: 36 };
 const fluidSurfaces = {};
 for (const kind of Object.keys(liquidMaterials)) {
@@ -264,6 +275,55 @@ function setPouring(enabled) {
   viewport.style.cursor = enabled ? "crosshair" : "";
   notify(enabled ? "Pour mode: click or drag on the workplane." : "Pour mode off.");
 }
+function buildCrystal(kind, position) {
+  const group = new THREE.Group();
+  const color = crystalColors[kind] || 0xd9eaff;
+  const metalness = kind === "quartz" ? 0.08 : 0.82;
+  const material = new THREE.MeshPhysicalMaterial({ color, metalness, roughness: kind === "quartz" ? 0.12 : 0.2, clearcoat: 0.8, transparent: kind === "quartz", opacity: kind === "quartz" ? 0.78 : 1 });
+  const addPrism = (radius, height, y, sides = 6, rotation = 0) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.78, radius, height, sides, 1, false, rotation), material);
+    mesh.position.y = y;
+    mesh.castShadow = true;
+    group.add(mesh);
+  };
+  if (kind === "quartz") {
+    addPrism(0.12, 0.55, 0.24, 6);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 6), material);
+    tip.position.y = 0.625;
+    group.add(tip);
+  } else if (kind === "bismuth") {
+    // Stair-stepped hopper crystal: nested metallic terraces.
+    for (let i = 0; i < 5; i++) {
+      const size = 0.31 - i * 0.045;
+      const step = new THREE.Mesh(new THREE.BoxGeometry(size, 0.045, size), new THREE.MeshPhysicalMaterial({ color: new THREE.Color(color).offsetHSL(i * 0.035, 0.08, (i % 2 ? 0.1 : -0.04)), metalness: 0.88, roughness: 0.16 }));
+      step.position.y = i * 0.055;
+      group.add(step);
+    }
+  } else {
+    addPrism(0.105, 0.36, 0.16, 4 + (kind === "zinc" ? 2 : 0), Math.PI / 4);
+    for (let i = 0; i < 4; i++) {
+      const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.028, 0.22 + Math.random() * 0.16, 5), material);
+      branch.position.set((Math.random() - 0.5) * 0.2, 0.22 + Math.random() * 0.2, (Math.random() - 0.5) * 0.2);
+      branch.rotation.z = (Math.random() - 0.5) * 1.2;
+      branch.rotation.x = (Math.random() - 0.5) * 1.2;
+      group.add(branch);
+    }
+  }
+  group.position.copy(position);
+  group.scale.setScalar(0.03);
+  group.userData = { growing: true, kind, growth: 0.03, target: 0.65 + Math.random() * 0.75 };
+  scene.add(group);
+  crystalClusters.push(group);
+}
+function growCrystalsFromFrozenLiquid() {
+  const crystalKinds = new Set(Object.keys(crystalColors));
+  for (const drop of liquidDrops) {
+    if (!drop.frozen || !crystalKinds.has(drop.kind) || drop.crystalMade) continue;
+    drop.crystalMade = true;
+    if (Math.random() < 0.48) buildCrystal(drop.kind, drop.mesh.position.clone());
+  }
+  document.querySelector("#freeze-crystals-button").disabled = !crystalClusters.some((item) => item.userData.growing);
+}
 function freezeLiquids() {
   const count = liquidDrops.filter((drop) => !drop.frozen).length;
   for (const drop of liquidDrops) {
@@ -271,9 +331,19 @@ function freezeLiquids() {
     drop.frozen = true;
   }
   updateLiquidSurfaces();
-  if (count) notify(`Frozen the liquid in place (${count} moving particles).`);
+  growCrystalsFromFrozenLiquid();
+  document.querySelector("#freeze-crystals-button").disabled = !crystalClusters.some((item) => item.userData.growing);
+  if (count) notify(`Frozen the liquid in place. Crystallization is beginning.`);
   document.querySelector("#freeze-button").disabled = true;
 }
+document.querySelector("#freeze-crystals-button").addEventListener("click", () => {
+  let count = 0;
+  for (const crystal of crystalClusters) {
+    if (crystal.userData.growing) { crystal.userData.growing = false; count++; }
+  }
+  document.querySelector("#freeze-crystals-button").disabled = true;
+  notify(count ? `Locked ${count} crystal formations in place.` : "No growing crystals to freeze.");
+});
 document.querySelector("#pour-button").addEventListener("click", () => setPouring(!pouring));
 document.querySelector("#freeze-button").addEventListener("click", freezeLiquids);
 renderer.domElement.addEventListener("pointerdown", (event) => {
@@ -418,6 +488,16 @@ function renderLoop() {
     }
   }
   updateLiquidSimulation(delta);
+  growCrystalsFromFrozenLiquid();
+  for (const crystal of crystalClusters) {
+    if (!crystal.userData.growing || crystalsFrozen) continue;
+    crystal.userData.growth = Math.min(crystal.userData.target, crystal.userData.growth + delta * 0.18);
+    const growth = crystal.userData.growth;
+    crystal.scale.set(growth, growth, growth);
+    crystal.rotation.y += delta * 0.12;
+    if (growth >= crystal.userData.target) crystal.userData.growing = false;
+  }
+  document.querySelector("#freeze-crystals-button").disabled = !crystalClusters.some((item) => item.userData.growing);
   liquidSurfaceTimer += delta;
   if (liquidSurfaceTimer >= 0.085 && liquidDrops.some((drop) => !drop.frozen)) {
     updateLiquidSurfaces();
@@ -556,6 +636,134 @@ async function createSolid(type) {
 for (const button of document.querySelectorAll("[data-shape]")) {
   button.addEventListener("click", () => createSolid(button.dataset.shape));
 }
+const shapeLibraryData = [["Basic","Cube"],["Basic","Sphere"],["Basic","Cylinder"],["Basic","Cone"],["Basic","Pyramid"],["Basic","Triangular prism"],["Basic","Rectangular prism"],["Basic","Torus"],["Basic","Torus knot"],["Basic","Capsule"],["Basic","Plane"],["Basic","Circle"],["Basic","Ring"],["Basic","Tube"],["Basic","Wedge"],["Basic","Tetrahedron"],["Basic","Octahedron"],["Basic","Dodecahedron"],["Basic","Icosahedron"],["Basic","Ellipsoid"],["Mechanical","Gear"],["Mechanical","Bolt"],["Mechanical","Nut"],["Mechanical","Washer"],["Mechanical","Screw"],["Mechanical","Threaded rod"],["Mechanical","Spring"],["Mechanical","Bearing"],["Mechanical","Pulley"],["Mechanical","Wheel"],["Mechanical","Axle"],["Mechanical","Hinge"],["Mechanical","Bracket"],["Mechanical","Flange"],["Mechanical","Pipe"],["Mechanical","Elbow pipe"],["Mechanical","T-joint"],["Mechanical","Valve"],["Mechanical","Piston"],["Mechanical","Crank"],["Mechanical","Chain link"],["Mechanical","Sprocket"],["Mechanical","Fan blade"],["Mechanical","Propeller"],["Mechanical","Handle"],["Mechanical","Knob"],["Mechanical","Clamp"],["Mechanical","Hook"],["Mechanical","Rail"],["Mechanical","Track"],["Architecture","Door"],["Architecture","Window"],["Architecture","Stair"],["Architecture","Column"],["Architecture","Arch"],["Architecture","Dome"],["Architecture","Roof"],["Architecture","Wall"],["Architecture","Beam"],["Architecture","Pillar"],["Architecture","Railing"],["Architecture","Ladder"],["Architecture","Fence panel"],["Architecture","Tile"],["Architecture","Brick"],["Architecture","Gutter"],["Architecture","Gable"],["Architecture","Baluster"],["Architecture","Skirting"],["Architecture","Vent"],["Organic","Heart"],["Organic","Egg"],["Organic","Leaf"],["Organic","Tree"],["Organic","Flower"],["Organic","Mushroom"],["Organic","Shell"],["Organic","Crystal"],["Organic","Rock"],["Organic","Mountain"],["Organic","Cloud"],["Organic","Wave"],["Organic","Drop"],["Organic","Crescent"],["Organic","Star"],["Organic","Spiral"],["Organic","Knot"],["Organic","Mobius strip"],["Organic","Vase"],["Organic","Bowl"]];
+const libraryRoot = document.querySelector("#shape-library");
+function renderShapeLibrary(filter = "") {
+  const normalized = filter.trim().toLowerCase();
+  const matches = shapeLibraryData.filter(([category, name]) => !normalized || name.toLowerCase().includes(normalized) || category.toLowerCase().includes(normalized));
+  libraryRoot.innerHTML = "";
+  if (!matches.length) {
+    libraryRoot.innerHTML = '<div class="library-empty">No matching shapes.</div>';
+    return;
+  }
+  for (const [category, name] of matches) {
+    const button = document.createElement("button");
+    button.className = "library-shape";
+    button.textContent = name;
+    button.title = category;
+    button.addEventListener("click", () => createLibraryShape(name));
+    libraryRoot.append(button);
+  }
+}
+document.querySelector("#shape-search").addEventListener("input", (event) => renderShapeLibrary(event.target.value));
+renderShapeLibrary();
+function createLibraryShape(name) {
+  const round = (radius, height, segments = 16) => new THREE.CylinderGeometry(radius, radius, height, segments);
+  const geometryFactories = {
+    "Cube": () => new THREE.BoxGeometry(2,2,2),
+    "Sphere": () => new THREE.SphereGeometry(1.25,24,16),
+    "Cylinder": () => round(1,2.4,32),
+    "Cone": () => new THREE.ConeGeometry(1.1,2.5,32),
+    "Pyramid": () => new THREE.ConeGeometry(1.3,2.3,4),
+    "Triangular prism": () => new THREE.CylinderGeometry(1,1,2.2,3),
+    "Rectangular prism": () => new THREE.BoxGeometry(2.6,1.6,1.8),
+    "Torus": () => new THREE.TorusGeometry(1,0.35,12,36),
+    "Torus knot": () => new THREE.TorusKnotGeometry(0.8,0.24,80,10),
+    "Capsule": () => new THREE.CapsuleGeometry(0.7,1.3,6,16),
+    "Plane": () => new THREE.BoxGeometry(3,0.08,3),
+    "Circle": () => new THREE.CylinderGeometry(1.2,1.2,0.12,48),
+    "Ring": () => new THREE.TorusGeometry(1,0.18,10,40),
+    "Tube": () => new THREE.CylinderGeometry(0.8,0.8,2.4,32,1,true),
+    "Wedge": () => new THREE.CylinderGeometry(1.2,1.2,2,3),
+    "Tetrahedron": () => new THREE.TetrahedronGeometry(1.5),
+    "Octahedron": () => new THREE.OctahedronGeometry(1.4),
+    "Dodecahedron": () => new THREE.DodecahedronGeometry(1.35),
+    "Icosahedron": () => new THREE.IcosahedronGeometry(1.35),
+    "Ellipsoid": () => new THREE.SphereGeometry(1,24,16),
+    "Gear": () => new THREE.CylinderGeometry(1,1,0.35,16),
+    "Bolt": () => new THREE.CylinderGeometry(0.22,0.22,2,12),
+    "Nut": () => new THREE.CylinderGeometry(0.65,0.65,0.35,6),
+    "Washer": () => new THREE.TorusGeometry(0.65,0.14,8,32),
+    "Screw": () => new THREE.CylinderGeometry(0.16,0.16,2,12),
+    "Threaded rod": () => new THREE.CylinderGeometry(0.18,0.18,2.8,16),
+    "Spring": () => new THREE.TorusKnotGeometry(0.48,0.09,100,8,2,9),
+    "Bearing": () => new THREE.TorusGeometry(0.72,0.22,12,32),
+    "Pulley": () => new THREE.CylinderGeometry(0.8,0.8,0.5,32),
+    "Wheel": () => new THREE.TorusGeometry(0.8,0.25,12,32),
+    "Axle": () => new THREE.CylinderGeometry(0.18,0.18,2.8,16),
+    "Hinge": () => new THREE.CylinderGeometry(0.28,0.28,1.2,20),
+    "Bracket": () => new THREE.BoxGeometry(1.5,0.25,1.5),
+    "Flange": () => new THREE.CylinderGeometry(0.8,0.8,0.18,32),
+    "Pipe": () => new THREE.CylinderGeometry(0.55,0.55,2.5,24,1,true),
+    "Elbow pipe": () => new THREE.TorusGeometry(0.7,0.22,10,24,Math.PI/2),
+    "T-joint": () => new THREE.CylinderGeometry(0.35,0.35,2.2,16),
+    "Valve": () => new THREE.TorusGeometry(0.45,0.1,8,24),
+    "Piston": () => new THREE.CylinderGeometry(0.55,0.55,1.6,24),
+    "Crank": () => new THREE.TorusGeometry(0.6,0.14,8,24),
+    "Chain link": () => new THREE.TorusGeometry(0.45,0.12,8,20),
+    "Sprocket": () => new THREE.CylinderGeometry(0.8,0.8,0.25,12),
+    "Fan blade": () => new THREE.BoxGeometry(0.35,0.12,1.3),
+    "Propeller": () => new THREE.BoxGeometry(0.3,0.16,2.2),
+    "Handle": () => new THREE.TorusGeometry(0.5,0.12,8,24,Math.PI),
+    "Knob": () => new THREE.SphereGeometry(0.45,16,12),
+    "Clamp": () => new THREE.TorusGeometry(0.55,0.12,8,24,Math.PI),
+    "Hook": () => new THREE.TorusGeometry(0.45,0.12,8,24,Math.PI*1.5),
+    "Rail": () => new THREE.BoxGeometry(0.22,0.22,3),
+    "Track": () => new THREE.BoxGeometry(1.2,0.2,3),
+    "Door": () => new THREE.BoxGeometry(1.5,2.8,0.12),
+    "Window": () => new THREE.BoxGeometry(1.8,1.6,0.12),
+    "Stair": () => new THREE.BoxGeometry(1.8,0.35,0.8),
+    "Column": () => round(0.55,2.8,24),
+    "Arch": () => new THREE.TorusGeometry(0.8,0.18,10,32,Math.PI),
+    "Dome": () => new THREE.SphereGeometry(1.2,24,12,0,Math.PI*2,0,Math.PI/2),
+    "Roof": () => new THREE.ConeGeometry(1.5,1.2,4),
+    "Wall": () => new THREE.BoxGeometry(3,2.4,0.25),
+    "Beam": () => new THREE.BoxGeometry(3,0.25,0.3),
+    "Pillar": () => round(0.35,2.6,12),
+    "Railing": () => new THREE.BoxGeometry(2.5,0.12,0.12),
+    "Ladder": () => new THREE.BoxGeometry(0.15,2.5,0.15),
+    "Fence panel": () => new THREE.BoxGeometry(2.4,1.5,0.12),
+    "Tile": () => new THREE.BoxGeometry(1.2,0.12,1.2),
+    "Brick": () => new THREE.BoxGeometry(1.8,0.8,0.9),
+    "Gutter": () => new THREE.CylinderGeometry(0.35,0.35,2.4,16,1,true,0,Math.PI),
+    "Gable": () => new THREE.ConeGeometry(1.3,1,4),
+    "Baluster": () => new THREE.CylinderGeometry(0.14,0.22,1.2,12),
+    "Skirting": () => new THREE.BoxGeometry(2.5,0.22,0.12),
+    "Vent": () => new THREE.BoxGeometry(1.2,0.8,0.18),
+    "Heart": () => new THREE.SphereGeometry(0.9,18,14),
+    "Egg": () => new THREE.SphereGeometry(0.8,20,16),
+    "Leaf": () => new THREE.SphereGeometry(0.65,16,12),
+    "Tree": () => new THREE.ConeGeometry(1,2.4,8),
+    "Flower": () => new THREE.SphereGeometry(0.55,16,12),
+    "Mushroom": () => new THREE.SphereGeometry(0.8,18,12),
+    "Shell": () => new THREE.SphereGeometry(0.9,20,14),
+    "Crystal": () => new THREE.OctahedronGeometry(1.2),
+    "Rock": () => new THREE.DodecahedronGeometry(1.2),
+    "Mountain": () => new THREE.ConeGeometry(1.5,2.8,7),
+    "Cloud": () => new THREE.SphereGeometry(1,16,12),
+    "Wave": () => new THREE.TorusGeometry(0.8,0.2,8,24),
+    "Drop": () => new THREE.SphereGeometry(0.7,18,12),
+    "Crescent": () => new THREE.TorusGeometry(0.75,0.25,8,24,Math.PI*1.35),
+    "Star": () => new THREE.CylinderGeometry(1,1,0.25,5),
+    "Spiral": () => new THREE.TorusKnotGeometry(0.65,0.12,80,8,2,3),
+    "Knot": () => new THREE.TorusKnotGeometry(0.65,0.14,80,8),
+    "Mobius strip": () => new THREE.TorusGeometry(0.8,0.18,8,32),
+    "Vase": () => new THREE.CylinderGeometry(0.55,0.8,2,24),
+    "Bowl": () => new THREE.SphereGeometry(1,24,16,0,Math.PI*2,0,Math.PI/2)
+  };
+  const geometry = (geometryFactories[name] || (() => new THREE.BoxGeometry(1.5,1.5,1.5)))();
+  geometry.computeVertexNormals();
+  const color = new THREE.Color().setHSL((shapeLibraryData.findIndex((entry) => entry[1] === name) * 0.071) % 1, 0.48, 0.57);
+  const object = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, metalness: 0.2, roughness: 0.42 }));
+  object.castShadow = true;
+  object.receiveShadow = true;
+  object.position.set((Math.random()-0.5)*2, 1, (Math.random()-0.5)*2);
+  scene.add(object);
+  const id = nextId++;
+  models.push({ id, name: `${name} ${id}`, type: "MESH", shape: null, object });
+  selectModel(id);
+  notify(`${name} added to the 3D workspace.`);
+}
 
 document.querySelector("#reset-view").addEventListener("click", () => {
   camera.position.set(9, 8, 11);
@@ -566,11 +774,15 @@ document.querySelector("#clear-scene").addEventListener("click", () => {
   for (const item of [...models]) scene.remove(item.object);
   models.length = 0;
   liquidDrops.length = 0;
+  for (const crystal of crystalClusters) scene.remove(crystal);
+  crystalClusters.length = 0;
+  crystalsFrozen = false;
   for (const surface of Object.values(fluidSurfaces)) {
     surface.reset();
     surface.visible = false;
   }
   document.querySelector("#freeze-button").disabled = true;
+  document.querySelector("#freeze-crystals-button").disabled = true;
   selectModel(null);
   notify("Scene and liquids cleared.");
 });
