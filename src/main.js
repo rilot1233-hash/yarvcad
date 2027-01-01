@@ -552,8 +552,6 @@ function finishPointerAction() {
 }
 renderer.domElement.addEventListener("pointerup", finishPointerAction);
 renderer.domElement.addEventListener("pointercancel", finishPointerAction);
-renderer.domElement.addEventListener("pointerup", stopObjectDrag);
-renderer.domElement.addEventListener("pointercancel", stopObjectDrag);
 
 scene.add(new THREE.HemisphereLight(0xc7dcff, 0x17202d, 2.0));
 const keyLight = new THREE.DirectionalLight(0xffffff, 3.1);
