@@ -319,39 +319,59 @@ function buildCrystal(kind, position) {
 function growCrystalsFromFrozenLiquid() {
   const crystalKinds = new Set(Object.keys(crystalColors));
   let started = 0;
+
   for (const kind of crystalKinds) {
     const pending = liquidDrops.filter((drop) => drop.frozen && drop.kind === kind && !drop.crystalMade);
     if (!pending.length) continue;
 
-    // Every frozen crystal-forming material nucleates; no random chance can leave a pour crystal-free.
+    // Mark the whole frozen pour first so this batch can only crystallize once.
     for (const drop of pending) drop.crystalMade = true;
     crystalsFrozen = false;
 
-    // Seed a spread of nuclei across the frozen pour instead of stacking every crystal at one point.
-    const spacing = kind === "quartz" ? 0.48 : 0.38;
-    const seeds = [];
-    for (const drop of pending) {
-      const point = drop.mesh.position.clone();
-      if (seeds.every((seed) => seed.distanceTo(point) > spacing)) seeds.push(point);
-      if (seeds.length >= 72) break;
-    }
-    if (!seeds.length) seeds.push(pending[0].mesh.position.clone());
+    // Pick nuclei across the full frozen pour using farthest-point sampling.
+    // This spreads crystals over the metal instead of clustering them near the
+    // first droplets that happened to be added to the simulation.
+    const spacing = kind === "quartz" ? 0.34 : 0.29;
+    const maxCrystals = Math.min(160, Math.max(8, Math.ceil(pending.length / 2)));
+    const candidates = pending.map((drop) => ({
+      position: drop.mesh.position.clone().addScaledVector(drop.normal, drop.radius * 0.88),
+      normal: drop.normal.clone(),
+      radius: drop.radius
+    }));
+    const seeds = [candidates[0]];
+    const chosen = new Set([0]);
+    const minDistanceSq = spacing * spacing;
 
-    // Small pours get at least one crystal; larger pours form a field of crystals.
-    const desired = Math.min(72, Math.max(1, Math.ceil(pending.length / 4)));
-    while (seeds.length > desired) seeds.pop();
-    for (let i = 0; i < desired; i++) {
-      const seed = seeds[i % seeds.length].clone();
-      if (i >= seeds.length) {
-        seed.x += (Math.random() - 0.5) * spacing * 1.4;
-        seed.z += (Math.random() - 0.5) * spacing * 1.4;
+    while (seeds.length < maxCrystals && seeds.length < candidates.length) {
+      let bestIndex = -1;
+      let bestDistance = -1;
+      for (let i = 0; i < candidates.length; i++) {
+        if (chosen.has(i)) continue;
+        let nearest = Infinity;
+        for (const seed of seeds) {
+          nearest = Math.min(nearest, candidates[i].position.distanceToSquared(seed.position));
+        }
+        if (nearest > bestDistance) {
+          bestDistance = nearest;
+          bestIndex = i;
+        }
       }
-      buildCrystal(kind, seed);
+      if (bestIndex < 0) break;
+      if (bestDistance < minDistanceSq && seeds.length >= Math.min(8, maxCrystals)) break;
+      chosen.add(bestIndex);
+      seeds.push(candidates[bestIndex]);
+    }
+
+    // Guarantee a visible handful on small pours; larger pours get a dense,
+    // evenly distributed crystal field covering the whole frozen metal surface.
+    for (const seed of seeds) {
+      buildCrystal(kind, seed.position);
       started++;
     }
   }
+
   document.querySelector("#freeze-crystals-button").disabled = !crystalClusters.some((item) => item.userData.growing);
-  if (started) notify(`Crystallization started: ${started} new ${started === 1 ? "crystal" : "crystal formations"}.`);
+  if (started) notify(`Crystallization started: ${started} crystals growing across the frozen material.`);
 }
 function freezeLiquids() {
   const count = liquidDrops.filter((drop) => !drop.frozen).length;
